@@ -1,5 +1,16 @@
 # cytoJointR 0.0.0.9000
 
+* The Stan count model moved to the new package cytoJointStan (tag `stan-layer-final` holds
+  the last cytoJointR that had it). `cj_fit()`, `cj_default_priors()`, `cj_prior_predict()`
+  and `cj_visit_change()`, `inst/stan/m1.stan` and their tests moved with it, and the
+  `print` and `summary` methods of `cj_fit` too. cytoJointR no longer imports cmdstanr
+  and has no `Additional_repositories`. The score layer, C0 and C0-EB still run on any
+  `cj_draws`, and a `cj_fit` from cytoJointStan still works as `x` (class check by name).
+  Scripts that call the moved functions need `library(cytoJointStan)`.
+  `cj_compass_report(magnitude_model = "m1dm")` now stops with a pointer to cytoJointStan;
+  fit there and pass the `cj_fit` as `x`. `cj_quickstart()` lost `fit`, `epsilon` and
+  `fit_args`, which only served the Stan fit.
+
 * `cj_read_fcs()` reads pre-gated FCS files (one per sample) into the `cells` table, applying
   each file's spillover matrix (`compensate = TRUE`); markers are chosen by channel name or
   exact channel description. `cj_cells_from_gatingset()` does the same for one population of a

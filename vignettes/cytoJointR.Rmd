@@ -11,8 +11,11 @@ vignette: >
 knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 7, fig.height = 4)
 library(cytoJointR)
 # The fit chunks run only where CmdStan is installed.
-has_stan <- requireNamespace("cmdstanr", quietly = TRUE) &&
+# The Stan fit lives in cytoJointStan; the fit chunks run only when it and CmdStan are present.
+has_stan <- requireNamespace("cytoJointStan", quietly = TRUE) &&
+  requireNamespace("cmdstanr", quietly = TRUE) &&
   !is.null(tryCatch(cmdstanr::cmdstan_version(error_on_NA = FALSE), error = function(e) NULL))
+if (has_stan) library(cytoJointStan)
 ```
 
 This vignette runs the whole count workflow on a small simulated data set.
@@ -222,6 +225,6 @@ cj_plot_forest(sc, score = c("RMS", "CCS"))
 ```
 
 ```{r no-stan, eval = !has_stan, echo = FALSE, results = "asis"}
-cat("*CmdStan was not found, so the chunks that fit the model were not run.",
-    "Install it with `cmdstanr::install_cmdstan()` and rebuild.*")
+cat("*cytoJointStan or CmdStan was not found, so the chunks that fit the model were not run.",
+    "Install cytoJointStan and CmdStan (`cmdstanr::install_cmdstan()`) and rebuild.*")
 ```

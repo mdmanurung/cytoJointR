@@ -285,8 +285,8 @@ COMPASS says who responds, not how large the response is. `cj_compass_report()`
 puts the cytoJointR magnitude and a 90% interval beside each COMPASS call, one
 row per donor, stimulation and visit. The default magnitude is C0-EB, an
 empirical-Bayes pooled conjugate model: it needs no Stan and runs in seconds.
-`magnitude_model = "c0"` is the plain independent-Dirichlet version. `magnitude_model = "m1dm"` uses the structured posterior of
-[cj_fit()] instead. From a cell data frame the report also carries NICR and
+`magnitude_model = "c0"` is the plain independent-Dirichlet version. A `cj_fit` from the cytoJointStan package
+(`cytoJointStan::cj_fit()`), passed as `x`, supplies the structured posterior instead. From a cell data frame the report also carries NICR and
 Poly-NICR with a cell bootstrap, per marker, in `attr(, "markers")`.
 
 ```{r report, eval = has_compass}

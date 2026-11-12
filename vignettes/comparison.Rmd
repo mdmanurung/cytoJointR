@@ -11,8 +11,11 @@ vignette: >
 knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 7, fig.height = 4)
 library(cytoJointR)
 has_compass <- requireNamespace("COMPASS", quietly = TRUE)
-has_stan <- requireNamespace("cmdstanr", quietly = TRUE) &&
+# The Stan fit lives in cytoJointStan; the fit chunks run only when it and CmdStan are present.
+has_stan <- requireNamespace("cytoJointStan", quietly = TRUE) &&
+  requireNamespace("cmdstanr", quietly = TRUE) &&
   !is.null(tryCatch(cmdstanr::cmdstan_version(error_on_NA = FALSE), error = function(e) NULL))
+if (has_stan) library(cytoJointStan)
 ```
 
 cytoJointR does not replace COMPASS or polyICSFlow. For each of their

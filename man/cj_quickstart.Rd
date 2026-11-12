@@ -13,9 +13,6 @@ cj_quickstart(
   control = "control",
   n_boot = 0L,
   run = c("compass", "polyicsflow"),
-  fit = FALSE,
-  epsilon = NULL,
-  fit_args = list(),
   compass_args = list(),
   ...
 )
@@ -42,26 +39,18 @@ gate's own.}
 \item{run}{Which optional runs to attempt: \code{"compass"}, \code{"polyicsflow"}. A
 missing package gives a message, not an error.}
 
-\item{fit}{Also fit the count model with \code{\link[=cj_fit]{cj_fit()}} and summarise it with
-\code{\link[=cj_scores]{cj_scores()}}; needs CmdStan and takes minutes.}
-
-\item{epsilon}{Score thresholds for \code{\link[=cj_scores]{cj_scores()}}, required when \code{fit = TRUE}.}
-
-\item{fit_args}{List of further arguments to \code{\link[=cj_fit]{cj_fit()}}.}
-
 \item{compass_args}{List of arguments to \code{\link[=cj_compass]{cj_compass()}}.}
 
 \item{...}{Passed to \code{\link[=cj_gate]{cj_gate()}} when \code{gate} is \code{NULL}.}
 }
 \value{
 A list: \code{gate}, \code{data}, \code{description}, \code{fluorescence}, and, when run,
-\code{compass}, \code{polyicsflow}, \code{fit}, \code{scores}.
+\code{compass}, \code{polyicsflow}.
 }
 \description{
 A thin pipeline: \code{\link[=cj_gate]{cj_gate()}} (or the gate you give), \code{\link[=cj_from_cells]{cj_from_cells()}},
 \code{\link[=cj_describe]{cj_describe()}}, \code{\link[=cj_fluorescence_scores]{cj_fluorescence_scores()}}, then COMPASS and polyICSFlow
-when installed. The Bayesian cytoJointR scores need a Stan fit and are run
-only with \code{fit = TRUE}.
+when installed.
 }
 \examples{
 sim <- cj_simulate_cells(donors = 6, cells_per_sample = 300, seed = 1)

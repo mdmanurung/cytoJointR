@@ -137,21 +137,16 @@ cj_run_polyicsflow <- function(x, markers = NULL, samples = NULL, gate = NULL, t
 #'
 #' A thin pipeline: [cj_gate()] (or the gate you give), [cj_from_cells()],
 #' [cj_describe()], [cj_fluorescence_scores()], then COMPASS and polyICSFlow
-#' when installed. The Bayesian cytoJointR scores need a Stan fit and are run
-#' only with `fit = TRUE`.
+#' when installed.
 #'
 #' @inheritParams cj_from_cells
 #' @param markers Marker names mapped to columns, as in [cj_gate()].
 #' @param n_boot Bootstrap replicates for [cj_fluorescence_scores()].
 #' @param run Which optional runs to attempt: `"compass"`, `"polyicsflow"`. A
 #'   missing package gives a message, not an error.
-#' @param fit Also fit the count model with [cj_fit()] and summarise it with
-#'   [cj_scores()]; needs CmdStan and takes minutes.
-#' @param epsilon Score thresholds for [cj_scores()], required when `fit = TRUE`.
-#' @param fit_args List of further arguments to [cj_fit()].
 #' @param compass_args List of arguments to [cj_compass()].
 #' @return A list: `gate`, `data`, `description`, `fluorescence`, and, when run,
-#'   `compass`, `polyicsflow`, `fit`, `scores`.
+#'   `compass`, `polyicsflow`.
 #' @export
 #' @examples
 #' sim <- cj_simulate_cells(donors = 6, cells_per_sample = 300, seed = 1)
@@ -162,8 +157,7 @@ cj_run_polyicsflow <- function(x, markers = NULL, samples = NULL, gate = NULL, t
 #'                     control = "unstim", run = character(), method = "quantile")
 #' head(qs$fluorescence[c("donor_id", "marker", "nicr")])
 cj_quickstart <- function(cells, markers, samples, gate = NULL, transform = NULL, control = "control",
-                          n_boot = 0L, run = c("compass", "polyicsflow"), fit = FALSE, epsilon = NULL,
-                          fit_args = list(), compass_args = list(), ...) {
+                          n_boot = 0L, run = c("compass", "polyicsflow"), compass_args = list(), ...) {
   x <- cj_from_cells(cells, markers, samples, gate = gate, transform = transform, control = control, ...)
   out <- list(gate = x$gate, data = x, description = cj_describe(x),
               fluorescence = cj_fluorescence_scores(x, n_boot = n_boot))
@@ -171,11 +165,6 @@ cj_quickstart <- function(cells, markers, samples, gate = NULL, transform = NULL
     pkg <- c(compass = "COMPASS", polyicsflow = "polyICSFlow")[[r]]
     if (!has_pkg(pkg)) { message(pkg, " is not installed; skipping ", r); next }
     out[[r]] <- if (r == "compass") do.call(cj_run_compass, c(list(x), compass_args)) else cj_run_polyicsflow(x)
-  }
-  if (fit) {
-    if (is.null(epsilon)) stop("epsilon is required when fit = TRUE", call. = FALSE)
-    out$fit <- do.call(cj_fit, c(list(x), fit_args))
-    out$scores <- cj_scores(out$fit, epsilon)
   }
   out
 }

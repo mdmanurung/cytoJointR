@@ -294,8 +294,7 @@ test_that("cj_quickstart returns gate, data, description and fluorescence scores
   expect_s3_class(qs$gate, "cj_gate")
   expect_s3_class(qs$data, "cj_data")
   expect_true("nicr_lo" %in% names(qs$fluorescence))
-  expect_error(cj_quickstart(b$cells, MK, b$samples, transform = "none", control = "unstim",
-                             method = "quantile", run = character(), fit = TRUE), "epsilon")
+  expect_false(any(c("fit", "epsilon", "fit_args") %in% names(formals(cj_quickstart))))
 })
 
 test_that("polyICSFlow event table agrees with the pattern counts", {

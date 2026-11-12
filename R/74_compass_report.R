@@ -69,11 +69,10 @@ report_global <- function(sc, which) {
 #' flags among non-responders 0.19 to 0.10, pooled Spearman -0.02), so it is off.
 #'
 #' `"c0"` is the plain conjugate model: an independent Dirichlet(`a0` + counts)
-#' per sample, no pooling. `"m1dm"` calls `cj_fit(model = "m1dm", level =
-#' "sample")`, which pools donors in Stan and needs CmdStan (14 to 24 seconds for
-#' 24 donors; arguments in `fit_args`, for example `level = "structured"`). A
-#' `cj_fit` given as `x` is used as it is for the magnitudes, and
-#' `magnitude_model` is ignored.
+#' per sample, no pooling. `"m1dm"` is the Stan model of the 'cytoJointStan'
+#' package; this package no longer fits it, and `magnitude_model = "m1dm"` stops.
+#' To use it, fit with `cytoJointStan::cj_fit()` and pass the `cj_fit` as `x`: it
+#' is used as it is for the magnitudes, and `magnitude_model` is ignored.
 #'
 #' In the benchmark simulations (24 donors, 10,000 parent cells, 3 or 4 markers,
 #' seeds 11 to 20, held out), Spearman with the true donor RMS, pooled over
@@ -92,7 +91,7 @@ report_global <- function(sc, which) {
 #' describe the sampled donor-visit: against a structured truth with
 #' sample-level noise (generator B) they covered 0.43. **CPS from C0 or C0-EB is
 #' not reliable** (dev Spearman -0.6 to 0.7, coverage 0.2 to 1.00 across
-#' scenarios): take CPS from `"m1dm"`. NICR and Poly-NICR bootstrap intervals
+#' scenarios): take CPS from the `m1dm` model of 'cytoJointStan'. NICR and Poly-NICR bootstrap intervals
 #' cover cell sampling within a sample only.
 #'
 #' @section Concordance:
@@ -119,7 +118,8 @@ report_global <- function(sc, which) {
 #'   required, as in [cj_run_compass()]).
 #' @param markers,samples,gate,transform,control Used only when `x` is a cell
 #'   data frame; see [cj_from_cells()].
-#' @param magnitude_model `"c0eb"` (default, no Stan), `"c0"` (no Stan) or `"m1dm"`.
+#' @param magnitude_model `"c0eb"` (default) or `"c0"`. `"m1dm"` stops with a pointer to
+#'   'cytoJointStan'.
 #' @param missing_control Passed to [cj_run_compass()]. Rows borrowed from
 #'   another control get COMPASS numbers but no magnitude (`"not_assessed"`).
 #' @param level Interval level for the magnitudes (and the NICR bootstrap).
@@ -138,8 +138,7 @@ report_global <- function(sc, which) {
 #' @param a0 Dirichlet prior pseudo-count of C0 and C0-EB.
 #' @param n_draws Posterior draws of C0 and C0-EB.
 #' @param seed Seed for C0, C0-EB and the bootstrap.
-#' @param fit_args List of further arguments to [cj_fit()] when
-#'   `magnitude_model = "m1dm"`, or to the C0-EB fit (`sd_min`, `pool_patterns`).
+#' @param fit_args List of further arguments to the C0-EB fit (`sd_min`, `pool_patterns`).
 #' @param compass Optional result of [cj_run_compass()] on the same data, to
 #'   skip running COMPASS again.
 #' @param compass_args List of further arguments to [cj_run_compass()]
@@ -175,13 +174,16 @@ cj_compass_report <- function(x, markers = NULL, samples = NULL, gate = NULL, tr
                               n_boot = 0L, a0 = 0.5, n_draws = 4000L, seed = 1L,
                               fit_args = list(), compass = NULL, compass_args = list(),
                               gate_args = list()) {
+  magnitude_given <- !missing(magnitude_model)   # match.arg() below makes missing() FALSE
   magnitude_model <- match.arg(magnitude_model)
+  if (magnitude_model == "m1dm" && !inherits(x, "cj_fit"))
+    stop("magnitude_model = \"m1dm\" moved to the cytoJointStan package: fit with ",
+         "cytoJointStan::cj_fit(model = \"m1dm\") and pass the cj_fit as x, or use \"c0eb\" or \"c0\"",
+         call. = FALSE)
   epsilon <- unlist(utils::modifyList(as.list(REPORT_EPSILON), as.list(epsilon)))
   if (is.null(magnitude_floor)) magnitude_floor <- epsilon[["RMS"]]
-  if (inherits(x, "cj_fit") && (!missing(magnitude_model) || !missing(a0) || !missing(n_draws) || length(fit_args)))
+  if (inherits(x, "cj_fit") && (magnitude_given || !missing(a0) || !missing(n_draws) || length(fit_args)))
     warning("x is a cj_fit: magnitude_model, a0, n_draws and fit_args are ignored", call. = FALSE)
-  else if (magnitude_model == "m1dm" && (!missing(a0) || !missing(n_draws)))
-    warning("a0 and n_draws are ignored by magnitude_model = \"m1dm\"", call. = FALSE)
   else if (magnitude_model == "c0" && length(fit_args))
     warning("fit_args is ignored by magnitude_model = \"c0\"", call. = FALSE)
   missing_control <- match.arg(missing_control)
@@ -199,10 +201,8 @@ cj_compass_report <- function(x, markers = NULL, samples = NULL, gate = NULL, tr
     x
   } else if (magnitude_model == "c0") {
     cj_fit_dirichlet(d, a0 = a0, n_draws = n_draws, seed = seed)
-  } else if (magnitude_model == "c0eb") {
-    do.call(cj_fit_dirichlet_eb, c(list(d, a0 = a0, n_draws = n_draws, seed = seed), fit_args))
   } else {
-    do.call(cj_fit, c(list(d, model = "m1dm", level = "sample", seed = seed), fit_args))
+    do.call(cj_fit_dirichlet_eb, c(list(d, a0 = a0, n_draws = n_draws, seed = seed), fit_args))
   }
   used_model <- if (is_fit) "cj_fit" else magnitude_model
   sc <- suppressMessages(cj_scores(draws, epsilon, level = level, ccs_gate = NULL))

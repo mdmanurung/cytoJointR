@@ -109,14 +109,20 @@ test_that("cell input adds NICR with bootstrap intervals", {
   expect_equal(mk$nicr, fl$nicr[match(paste(mk$contrast_id, mk$marker), paste(fl$contrast_id, fl$marker))])
 })
 
-test_that("m1dm option uses the structured fit", {
-  skip_if_no_stan()
+test_that("m1dm option stops with a pointer to cytoJointStan", {
   x <- report_data()
   n <- sum(!is.na(x$contrasts$control_sample_id))
-  rep <- cj_compass_report(x, magnitude_model = "m1dm", compass = fake_compass(x, rep(0.9, n)),
-                           fit_args = list(chains = 2, iter_warmup = 200, iter_sampling = 200,
-                                           refresh = 0, show_messages = FALSE))
-  expect_equal(unique(rep$magnitude_model), "m1dm")
+  expect_error(cj_compass_report(x, magnitude_model = "m1dm", compass = fake_compass(x, rep(0.9, n))),
+               "cytoJointStan")
+})
+
+test_that("a cj_fit given as x supplies the magnitudes", {
+  x <- report_data()
+  n <- sum(!is.na(x$contrasts$control_sample_id))
+  fit <- structure(list(draws = cytoJointR:::cj_fit_dirichlet(x, n_draws = 200, seed = 1), data = x),
+                   class = "cj_fit")
+  rep <- cj_compass_report(x = fit, compass = fake_compass(x, rep(0.9, n)))
+  expect_equal(unique(rep$magnitude_model), "cj_fit")
   expect_false(anyNA(rep$rms))
 })
 

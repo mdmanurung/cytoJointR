@@ -34,7 +34,8 @@ required, as in \code{\link[=cj_run_compass]{cj_run_compass()}}).}
 \item{markers, samples, gate, transform, control}{Used only when \code{x} is a cell
 data frame; see \code{\link[=cj_from_cells]{cj_from_cells()}}.}
 
-\item{magnitude_model}{\code{"c0eb"} (default, no Stan), \code{"c0"} (no Stan) or \code{"m1dm"}.}
+\item{magnitude_model}{\code{"c0eb"} (default) or \code{"c0"}. \code{"m1dm"} stops with a pointer to
+'cytoJointStan'.}
 
 \item{missing_control}{Passed to \code{\link[=cj_run_compass]{cj_run_compass()}}. Rows borrowed from
 another control get COMPASS numbers but no magnitude (\code{"not_assessed"}).}
@@ -63,8 +64,7 @@ point estimates only. Needs a cell data frame (or a \code{cj_data} built with
 
 \item{seed}{Seed for C0, C0-EB and the bootstrap.}
 
-\item{fit_args}{List of further arguments to \code{\link[=cj_fit]{cj_fit()}} when
-\code{magnitude_model = "m1dm"}, or to the C0-EB fit (\code{sd_min}, \code{pool_patterns}).}
+\item{fit_args}{List of further arguments to the C0-EB fit (\code{sd_min}, \code{pool_patterns}).}
 
 \item{compass}{Optional result of \code{\link[=cj_run_compass]{cj_run_compass()}} on the same data, to
 skip running COMPASS again.}
@@ -133,10 +133,10 @@ flags at the cost of power (rare, weak: true positives 0.64 to 0.53, false
 flags among non-responders 0.19 to 0.10, pooled Spearman -0.02), so it is off.
 
 \code{"c0"} is the plain conjugate model: an independent Dirichlet(\code{a0} + counts)
-per sample, no pooling. \code{"m1dm"} calls \code{cj_fit(model = "m1dm", level = "sample")}, which pools donors in Stan and needs CmdStan (14 to 24 seconds for
-24 donors; arguments in \code{fit_args}, for example \code{level = "structured"}). A
-\code{cj_fit} given as \code{x} is used as it is for the magnitudes, and
-\code{magnitude_model} is ignored.
+per sample, no pooling. \code{"m1dm"} is the Stan model of the 'cytoJointStan'
+package; this package no longer fits it, and \code{magnitude_model = "m1dm"} stops.
+To use it, fit with \code{cytoJointStan::cj_fit()} and pass the \code{cj_fit} as \code{x}: it
+is used as it is for the magnitudes, and \code{magnitude_model} is ignored.
 
 In the benchmark simulations (24 donors, 10,000 parent cells, 3 or 4 markers,
 seeds 11 to 20, held out), Spearman with the true donor RMS, pooled over
@@ -155,7 +155,7 @@ weak effect), 0.92 to 0.96 for C0 and 0.91 to 0.98 for m1dm. The intervals
 describe the sampled donor-visit: against a structured truth with
 sample-level noise (generator B) they covered 0.43. \strong{CPS from C0 or C0-EB is
 not reliable} (dev Spearman -0.6 to 0.7, coverage 0.2 to 1.00 across
-scenarios): take CPS from \code{"m1dm"}. NICR and Poly-NICR bootstrap intervals
+scenarios): take CPS from the \code{m1dm} model of 'cytoJointStan'. NICR and Poly-NICR bootstrap intervals
 cover cell sampling within a sample only.
 }
 

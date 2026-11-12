@@ -9,7 +9,8 @@
 #           bits      K x J integer matrix from cj_bits(), first marker low bit
 # cj_draws  p [draw x sample x pattern] fitted pattern probabilities, plus the
 #           same samples / contrasts / bits, plus engine metadata
-# cj_fit    data + draws + engine object + design + priors + diagnostics
+# cj_fit    data + draws + engine object + design + priors + diagnostics; made by
+#           cytoJointStan::cj_fit(), checked here by class name only
 
 CONTROL_CONDITION <- "control"
 

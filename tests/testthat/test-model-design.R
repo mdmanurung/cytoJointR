@@ -52,7 +52,6 @@ test_that("two parent populations stop cj_design; cj_subset restores a valid one
   x2$contrasts <- rbind(x$contrasts, two(x$contrasts))
   x2$counts <- rbind(x$counts, `rownames<-`(x$counts, paste0(rownames(x$counts), "_CD8")))
   expect_error(cj_design(x2), "CD4, CD8.*cj_subset")
-  expect_error(cj_prior_predict(x2, n_draws = 5), "cj_subset")
   y <- cj_subset(x2, "CD8")
   expect_s3_class(y, "cj_data")
   expect_equal(unique(y$samples$parent_population), "CD8")

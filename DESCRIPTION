@@ -1,20 +1,20 @@
 Package: cytoJointR
-Title: Donor-Paired Joint Inference for Polyfunctional Cytokine Assays
+Title: Convenience Wrappers for Intracellular Cytokine Staining Analysis
 Version: 0.0.0.9000
 Authors@R: person("Mikhael", "Manurung", email = "mikhael.manurung@gmail.com",
     role = c("aut", "cre"))
-Description: Bayesian inference on intracellular cytokine staining (ICS)
-    flow cytometry data. Models exact Boolean marker patterns within donors,
-    relative to each donor's matched control sample, across stimulations and
-    visits, and derives signed net scores (magnitude, polyfunctionality,
-    coordination) from aligned posterior draws. Includes a descriptive layer
-    and an adapter to the 'COMPASS' package.
+Description: Convenience wrappers for intracellular cytokine staining (ICS)
+    flow cytometry: gating, 'COMPASS', native 'MIMOSA2' and a joint report.
+    Builds exact Boolean marker-pattern counts per donor and matched control
+    sample, and derives signed net scores (magnitude, polyfunctionality,
+    coordination) from aligned posterior draws, including a conjugate
+    empirical-Bayes count model. Includes a descriptive layer and an adapter
+    to the 'COMPASS' package. The Stan count model lives in 'cytoJointStan'.
 License: MIT + file LICENSE
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
 Depends: R (>= 4.1.0)
 Imports:
-    cmdstanr (>= 0.8.0),
     posterior,
     ggplot2 (>= 4.0.0),
     stats,
@@ -31,7 +31,6 @@ Suggests:
     rmarkdown,
     testthat (>= 3.0.0),
     withr
-Additional_repositories: https://stan-dev.r-universe.dev
 VignetteBuilder: knitr
 Config/testthat/edition: 3
 Config/roxygen2/version: 8.1.0

@@ -182,7 +182,7 @@ score_contrast <- function(Pu, Ps, bits, keep_patterns = FALSE) {
 # For each contrast: G [draw x score column] and per-draw failure status.
 # With keep_patterns, also contrib [draw x pattern x RMS/CPS/CCS].
 # Memoised on the last input: cj_scores(), cj_patterns(), cj_markers() and
-# cj_visit_change() on the same draws share one pass.
+# cytoJointStan::cj_visit_change() on the same draws share one pass.
 # ponytail: single-slot cache; use a keyed cache if alternating objects matter.
 .engine_cache <- new.env(parent = emptyenv())
 

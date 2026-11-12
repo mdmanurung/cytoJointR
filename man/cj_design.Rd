@@ -21,10 +21,10 @@ cj_design(
 off with a message when the data hold a single visit.}
 
 \item{centered}{Sample donor effects on their natural scale instead of the
-noncentered (standardised) scale. See \code{\link[=cj_fit]{cj_fit()}}.}
+noncentered (standardised) scale. See \code{cytoJointStan::cj_fit()}.}
 
 \item{overdispersed}{Add the Dirichlet-multinomial sample residual (\code{inv_phi},
-\code{phi} in \code{param_map}). \code{cj_fit()} sets it from its \code{model} argument.}
+\code{phi} in \code{param_map}). \code{cytoJointStan::cj_fit()} sets it from its \code{model} argument.}
 }
 \value{
 A list of class \code{cj_design}: matrices \code{X}, \code{Xs}, \code{W}, \code{B}, \code{Bpair},

@@ -19,9 +19,9 @@
 #' @param donor_visit Include the donor-by-visit basal deviation `u_iv`. Switched
 #'   off with a message when the data hold a single visit.
 #' @param centered Sample donor effects on their natural scale instead of the
-#'   noncentered (standardised) scale. See [cj_fit()].
+#'   noncentered (standardised) scale. See `cytoJointStan::cj_fit()`.
 #' @param overdispersed Add the Dirichlet-multinomial sample residual (`inv_phi`,
-#'   `phi` in `param_map`). `cj_fit()` sets it from its `model` argument.
+#'   `phi` in `param_map`). `cytoJointStan::cj_fit()` sets it from its `model` argument.
 #' @return A list of class `cj_design`: matrices `X`, `Xs`, `W`, `B`, `Bpair`,
 #'   index vectors, flags, `col_info`, `dropped` and `param_map` (Stan name to label).
 #' @export

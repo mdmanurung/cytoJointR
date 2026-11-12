@@ -132,8 +132,8 @@ cj_from_counts <- function(counts, samples, markers) {
 
 #' Keep one parent population of a `cj_data` object
 #'
-#' v0.1 fits one parent population at a time ([cj_design()] and [cj_fit()] stop
-#' on more than one). `cj_subset()` keeps the samples, counts and contrasts of
+#' v0.1 fits one parent population at a time ([cj_design()] and `cytoJointStan::cj_fit()`
+#' stop on more than one). `cj_subset()` keeps the samples, counts and contrasts of
 #' one population and re-runs the `cj_data` validators.
 #'
 #' @param x A `cj_data` object.

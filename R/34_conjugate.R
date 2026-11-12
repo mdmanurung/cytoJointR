@@ -2,7 +2,7 @@
 
 # p_s ~ Dirichlet(a0 + y_s) for every sample. Returns a cj_draws, so the score
 # layer runs on it unchanged. Draws are conditional on the observed sample, as in
-# cj_fit(); the mean is (a0 + y) / (K * a0 + N). Sets the global RNG seed.
+# cytoJointStan::cj_fit(); the mean is (a0 + y) / (K * a0 + N). Sets the global RNG seed.
 cj_fit_dirichlet <- function(x, a0 = 0.5, n_draws = 4000L, seed = 1L) {
   stopifnot(inherits(x, "cj_data"), a0 > 0)
   set.seed(seed)

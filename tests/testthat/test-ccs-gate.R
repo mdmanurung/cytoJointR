@@ -1,4 +1,4 @@
-# CCS support gate: a cj_fit supplies the counts; a stub with the same fields avoids Stan.
+# CCS support gate: a cj_fit supplies the counts; a stub with the same fields stands in for one.
 stub_fit <- function(n_cells = 1e5, polyfunctional_cells = NULL) {
   d <- cj_example_draws(n_draw = 30)
   d$samples$N <- n_cells

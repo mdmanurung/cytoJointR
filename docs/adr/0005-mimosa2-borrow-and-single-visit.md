@@ -47,13 +47,27 @@ The calibration grid therefore varies the between-donor control SD and the group
 `scores$control_source` is `"paired"`, `"borrowed: u1"`, `"borrowed: u0"` or `"borrowed: u1, u0"`.
 `Nu1` and `Nu0` hold the borrowed totals.
 
-## Single-visit model (decided, to be written)
+## Single-visit model (decided, implemented in `R/63_mimosa.R`)
 
-`cj_mimosa()` is the two-sample MIMOSA of Finak et al. (2014): one stimulated and one control sample per
-donor at one visit, a responder component (stimulated proportion above control) and a non-responder
-component (one shared proportion), beta-binomial likelihoods, EM to the posterior mode, q-values of Newton
-et al. (2004). It will have `missing_control = c("drop", "borrow")` with the same pool rule. Spec details
-(priors, parametrisation) are written into this ADR before the code.
+`cj_mimosa()` follows the two-component model of Finak et al. (2014), read from the arXiv preprint 1208.5809
+(a 2012 version; Web Appendices A and B, the MCMC details and the one-sided normalizing constant, were not
+read). Per donor, a latent responder indicator with mixing weight `w`; a non-responder has one shared
+proportion for both samples; a responder has its stimulated sample at a different level. The paper fits by
+EM: E-step `w L1 / ((1 - w) L0 + w L1)`, closed-form `w`, numerical optimisation for the beta
+hyperparameters.
+
+The paper leaves three things open, and the user chose (2026-11-13):
+
+| Choice | Decision | Deviation from the paper |
+|---|---|---|
+| C5a parametrisation and priors | Mean and precision per level, Gamma(11/4, 1/2) on each precision, Normal(1e-4, 5e-4) penalty on the difference of the two means, as in ADR 0004 | The paper's EM has no hyperpriors and uses beta shape parameters |
+| C5b one-sided rule | Responder likelihood is 0 when the stimulated proportion is not above the control proportion | The paper constrains `p_s > p_u` with a normalizing constant |
+| C5c q-values | Newton et al. (2004) within one fit (stimulation and parent population) | The paper cites Storey (2002) and does not give the procedure |
+
+Levels: level 1 is the stimulated sample of a responder, level 2 is background. Components: R (`s` at
+level 1, `u` at level 2) and NR (`s` and `u` pooled at level 2). Means are ordered by construction, as in
+ADR 0004. Initialisation: donors with `n_s/N_s > n_u/N_u` start as responders. Stopping rule as ADR 0004.
+Missing control: `"drop"` or `"borrow"` with the pool rule above.
 
 ## Calibration (decided, pending)
 

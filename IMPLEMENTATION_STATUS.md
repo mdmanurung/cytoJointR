@@ -9,14 +9,18 @@ Test files are in `tests/testthat/`.
 | Item | Status | Evidence |
 |---|---|---|
 | Roxygen docs with running examples | DONE | every export has a block; hand-written Rd converted to roxygen |
-| testthat suite, slow Stan tests skipped on CRAN | DONE | `skip_if_no_stan()` in `helper-model.R` |
+| testthat suite | DONE | no test needs Stan; `skip_if_no_stan()` and `helper-model.R` moved to cytoJointStan |
 | Two vignettes | DONE | `vignettes/cytoJointR.Rmd`, `vignettes/comparison.Rmd` |
-| `R CMD check` 0 errors / 0 warnings | PARTIAL | last run (2026-11-03, host, branch `feat/adoption-api`): 0 errors, 1 warning (`qpdf` missing on host), 2 notes (cannot verify current time; dependency check segfaults loading flowWorkspace). Tests 1583 pass, 3 skip. One intermittent test error: `test-model-r2-donor.R:35`, missing cmdstanr CSV in a temp dir; the file passes 15/15 on rerun. Cause not established. |
+| `R CMD check` 0 errors / 0 warnings | PARTIAL | last run (2026-11-03, host, branch `feat/adoption-api`): 0 errors, 1 warning (`qpdf` missing on host), 2 notes (cannot verify current time; dependency check segfaults loading flowWorkspace). Tests 1583 pass, 3 skip (counted before the Stan split). One intermittent test error in `test-model-r2-donor.R:35` (missing cmdstanr CSV); that file moved to cytoJointStan. |
 | NEWS.md, pkgdown config | DONE | `NEWS.md`, `_pkgdown.yml` |
 | GitHub Actions check | NOT_RUN | `.github/workflows/R-CMD-check.yaml` exists; the repository has no remote, so CI has never run |
-| Stan models in `inst/stan/`, compiled by cmdstanr | DONE | `inst/stan/m1.stan`, `test-model-*.R` |
+| Stan models in `inst/stan/`, compiled by cmdstanr | MOVED | now in cytoJointStan: `inst/stan/m1.stan`, `test-model-r1..r5*.R`, `test-model-prior.R` |
 
 ## In v0.1
+
+Rows 3 and the visit-change row of 4 describe code that moved to cytoJointStan on the
+`refactor/split-stan-layer` branch (`cj_fit()`, `cj_visit_change()`, `inst/stan/m1.stan`,
+`test-model-r1..r5*.R`, `test-model-prior.R`, `test-visit-change.R`). Their evidence now lives in that package.
 
 | # | Item | Status | Evidence |
 |---|---|---|---|
@@ -62,10 +66,13 @@ Test files are in `tests/testthat/`.
   `cj_run_polyicsflow()` has not run through the installed package.
 * openCyto cannot be loaded on the development host, so the `mindensity` gate is untested.
 * CI has never run because the repository has no remote.
-* The default priors in `cj_default_priors()` are illustrative smoke-test
-  values, not validated.
+* The default priors in `cj_default_priors()` (now in cytoJointStan) are illustrative
+  smoke-test values, not validated.
 
 ## Pilot results (2026-11-02)
+
+The pilot, redesign, generator-D and CCS sections below describe the Stan count model
+(`cj_fit()`, now in cytoJointStan). They stay here as the record of the benchmark.
 
 Source: `cytoJointR-reproducibility/runs/2026-11-02_pilot/` (its README pins
 the commits and deviations). 30 seeds per scenario; coverage of 90% intervals,
@@ -97,7 +104,7 @@ named below) and `runs/2026-11-02_redesign-decision/README.md`. 545 replicates,
 18 A/B/C cells (J = 3 and 4, 24 donors), 30 seeds per cell. C0 is the
 independent Dirichlet baseline, C1 is `model = "m1"`, C2 is `model = "m1dm"`
 (the default). The pre-registered rule found no calibrated model; the default
-is a post hoc choice (`docs/adr/0002-default-model-m1dm.md`).
+is a post hoc choice (`docs/adr/0002-default-model-m1dm.md` in cytoJointStan).
 
 **Coverage of 90% intervals** (`calibration.tsv`; sample draws, sample target,
 global scores). Mean over cells, range in brackets. Generator A has 14 cells,

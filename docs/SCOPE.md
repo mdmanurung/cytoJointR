@@ -12,8 +12,9 @@ Where this file and the bundle disagree, this file wins for v0.1.
   Stan tests skipped on CRAN), two vignettes (count workflow; comparison with
   COMPASS and polyICSFlow), `R CMD check` 0 errors / 0 warnings, NEWS.md,
   pkgdown config, GitHub Actions check.
-- Distribution: GitHub / r-universe. Stan models in `inst/stan/`, compiled by
-  cmdstanr on first use; cmdstanr via `Additional_repositories`.
+- Distribution: GitHub / r-universe. The Stan models (`inst/stan/`, compiled by
+  cmdstanr on first use) and `cmdstanr` moved to cytoJointStan; cytoJointR has no
+  `cmdstanr` dependency and no `Additional_repositories`.
 - Runtime: conda env `R4_51` (R 4.5.1, CmdStan 2.39) plus a project library in
   the reproducibility folder for COMPASS and a working flowWorkspace.
 
@@ -28,10 +29,10 @@ Where this file and the bundle disagree, this file wins for v0.1.
    counts and percentages, signed background subtraction, clipped values only
    as a display-only column, pattern heatmap, exactly-n / at-least-n bars,
    per-pattern 2D scatters.
-3. **Count model in Stan** (only engine): `m1dm` is the default; `m1` is kept
+3. **Count model in Stan** (now in cytoJointStan; C0 and C0-EB in this package need no Stan): `m1dm` is the default; `m1` is kept
    for ablation. Both are the M1 log-linear pattern model with pairwise
    interactions; `m1dm` adds a Dirichlet-multinomial sample residual (see
-   `docs/adr/0002-default-model-m1dm.md`); design = several stimulations per donor sharing a
+   `docs/adr/0002-default-model-m1dm.md` in cytoJointStan); design = several stimulations per donor sharing a
    control sample, repeated categorical visits, unbalanced donors allowed. One parent population per fit in v0.1.
    - Fixed: marker main effects; per-stimulation induced effects; visit and
      visit x stimulation effects; pairwise interactions theta0 and per-

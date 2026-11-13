@@ -31,7 +31,7 @@ the numbers differ and why.
 | COMPASS | Polyfunctionality score (PFS) | `cj_compass()` returns native `compass_PFS`; own: `poly_absolute`, `poly_marginal`, `breadth` | adapter and own model |
 | COMPASS | `Response()` | `cj_compass()` returns `compass_response_degree1` and `compass_response_degree2`; own: `p_positive` per pattern from `cj_patterns()` | adapter and own model |
 | COMPASS | Mean-gamma heatmap | `cj_plot_compass()` draws COMPASS's own; own: `cj_plot_response_heatmap()` | adapter and own plot |
-| COMPASS | Posterior differences | `COMPASS::PosteriorDiff()` works on `cj_compass()$fits`; own: `cj_scores()` and `cj_visit_change()` give signed draws-based differences | adapter (not wrapped) and own model |
+| COMPASS | Posterior differences | `COMPASS::PosteriorDiff()` works on `cj_compass()$fits`; own: `cj_scores()` and `cytoJointStan::cj_visit_change()` give signed draws-based differences | adapter (not wrapped) and own model |
 | COMPASS | Category filters | `cj_compass(category_filter=)` applies COMPASS's default and reports what it removed in `$filters` | adapter |
 | COMPASS | `GatingSet` input | `cj_from_gatingset()`; **not verified**, see below | unverified |
 | COMPASS | Shiny app | none | deferred |
@@ -106,11 +106,11 @@ works on them.
 cj_plot_compass(cc)
 ```
 
-Side by side with the signed score of the same contrast, when CmdStan is
-also available:
+Side by side with the signed score of the same contrast, when cytoJointStan and
+CmdStan are also available:
 
 ```{r compare, eval = has_compass && has_stan, message = FALSE}
-fit <- cj_fit(x, centered = TRUE, chains = 4, iter_warmup = 500, iter_sampling = 500,
+fit <- cytoJointStan::cj_fit(x, centered = TRUE, chains = 4, iter_warmup = 500, iter_sampling = 500,
               seed = 1, adapt_delta = 0.95, show_messages = FALSE)
 eps <- c(RMS = 0.005, poly_absolute = 0.005, poly_marginal = 0.005, CPS = 0.02,
          CCS = 0.005, breadth = 0.05, marker_magnitude = 0.005)

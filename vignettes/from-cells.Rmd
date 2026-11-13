@@ -177,7 +177,7 @@ combination was picked among eight scored candidates, so its kappa is optimistic
 
 `cj_from_cells()` applies the gate, tabulates exact patterns per sample and
 returns the same `cj_data` the count workflow uses, so `cj_describe()`,
-`cj_fit()` and `cj_scores()` work on it. It also keeps the per-pattern sums of
+`cytoJointStan::cj_fit()` and `cj_scores()` work on it. It also keeps the per-pattern sums of
 `X - t` and `(X - t)^2` that the fluorescence scores need.
 
 ```{r data-object}
@@ -318,8 +318,8 @@ probability; triangles are discordant rows.
 ## Everything at once
 
 `cj_quickstart()` chains gate, data, description, fluorescence scores and, when
-installed, COMPASS and polyICSFlow. Add `fit = TRUE` (and `epsilon`) to fit the
-count model and get the cytoJointR scores; that needs CmdStan.
+installed, COMPASS and polyICSFlow. To get the cytoJointR scores, fit `qs$data`
+with `cytoJointStan::cj_fit()` and pass the result to `cj_scores()`.
 
 ```{r quickstart}
 qs <- cj_quickstart(cells, markers, samples, transform = "none", control = "unstim",

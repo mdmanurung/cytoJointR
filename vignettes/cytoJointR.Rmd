@@ -10,7 +10,6 @@ vignette: >
 ```{r setup, include = FALSE}
 knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 7, fig.height = 4)
 library(cytoJointR)
-# The fit chunks run only where CmdStan is installed.
 # The Stan fit lives in cytoJointStan; the fit chunks run only when it and CmdStan are present.
 has_stan <- requireNamespace("cytoJointStan", quietly = TRUE) &&
   requireNamespace("cmdstanr", quietly = TRUE) &&
@@ -21,7 +20,7 @@ if (has_stan) library(cytoJointStan)
 This vignette runs the whole count workflow on a small simulated data set.
 The vocabulary (donor, contrast, pattern, net score, display-only value) is
 defined in `GLOSSARY.md` in the package source.
-Chunks that need CmdStan run only when it is installed
+Chunks that need cytoJointStan and CmdStan run only when both are installed
 (`r if (has_stan) "it is here" else "it is not here, so the fit chunks are shown but not run"`).
 
 ## Data
@@ -99,18 +98,20 @@ cj_plot_pattern_scatter(ev, c("IFNG", "TNF", "IL2"),
 
 ## Fit
 
-`cj_fit()` fits the count model in Stan. The `model` argument picks it:
+`cytoJointStan::cj_fit()` fits the count model in Stan. The package cytoJointStan
+holds `cj_fit()` and `cj_visit_change()`; this section and the visit-change section
+use them. The `model` argument picks it:
 `"m1dm"` (default) adds a Dirichlet-multinomial sample residual to the M1
 log-linear model, and `"m1"` is the plain multinomial version, kept for
 ablation. `"m1dm"` was chosen after a benchmark in which no model passed the
 pre-registered calibration rule; its CPS intervals are conservative (see
-`docs/adr/0002-default-model-m1dm.md`). `centered = TRUE` samples the donor
+`docs/adr/0002-default-model-m1dm.md` in cytoJointStan). `centered = TRUE` samples the donor
 effects on their natural scale with a dense metric. It gives the same
 posterior and is much faster when samples have many cells. The first call
 compiles the model, which takes about a minute and is cached.
 
 ```{r fit, eval = has_stan, message = FALSE}
-fit <- cj_fit(x, centered = TRUE, chains = 4, iter_warmup = 500,
+fit <- cytoJointStan::cj_fit(x, centered = TRUE, chains = 4, iter_warmup = 500,
               iter_sampling = 500, seed = 1, adapt_delta = 0.95,
               show_messages = FALSE)
 fit
@@ -197,13 +198,13 @@ head(subset(pt, contrast_id == "D01_v1_CD4_CMV" & status != "unavailable",
 
 ## Visit change
 
-`cj_visit_change()` subtracts the `from` visit's net score from the `to`
+`cytoJointStan::cj_visit_change()` subtracts the `from` visit's net score from the `to`
 visit's, draw by draw, for each donor. It is `unavailable` for a donor who
 lacks a control sample at either visit. The population row averages the
 available donors with equal weights and describes these donors only.
 
 ```{r visit-change, eval = has_stan}
-vc <- cj_visit_change(fit, eps, from = "v1", to = "v2")
+vc <- cytoJointStan::cj_visit_change(fit, eps, from = "v1", to = "v2")
 subset(vc$population, score == "RMS",
        c(stimulation, estimate, lower, upper, p_positive, n_donors, n_donors_unavailable))
 table(vc$donor$reason, useNA = "ifany")

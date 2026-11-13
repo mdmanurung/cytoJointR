@@ -11,7 +11,8 @@ cj_mimosa2(
   fdr = 0.01,
   tol = 1e-05,
   maxit = 100L,
-  missing_control = c("drop", "marginal")
+  missing_control = c("drop", "marginal", "borrow"),
+  borrow_by = NULL
 )
 }
 \arguments{
@@ -28,8 +29,11 @@ usual MIMOSA2 default.}
 \item{tol, maxit}{EM stopping rule: stop when the log posterior changes by
 less than \code{tol} (relative), or after \code{maxit} iterations.}
 
-\item{missing_control}{\code{"drop"} (default) or \code{"marginal"}; see
+\item{missing_control}{\code{"drop"} (default), \code{"marginal"} or \code{"borrow"}; see
 \emph{Details}.}
+
+\item{borrow_by}{With \code{missing_control = "borrow"}, the samples column(s) that define a donor's
+group; required there, and an error otherwise.}
 }
 \value{
 A \code{cj_mimosa2} list with \code{fits} (named list of \code{cj_mimosa2_fit}:
@@ -85,6 +89,15 @@ visits, and rests on whether the stimulated sample sits at the high or the
 low level, an absolute rather than a within-donor contrast. Donors missing a stimulated sample, or
 both controls, stay excluded. \code{scores$control_source} is \code{"paired"},
 \code{"marginal: u1 missing"} or \code{"marginal: u0 missing"}.
+
+\strong{Borrowed controls.} With \code{missing_control = "borrow"} and \code{borrow_by} (one or more
+columns of the samples table, for example a study arm), a donor with one or both controls
+missing enters. A missing control is replaced by the pooled counts of the other controls of the
+same parent population and visit that share the donor's \code{borrow_by} values; the borrowed sample
+carries the pooled total, so its background is treated as well known. Donors missing a stimulated
+sample, or with no control to borrow, stay excluded. \code{scores$control_source} is \code{"borrowed: u1"},
+\code{"borrowed: u0"} or \code{"borrowed: u1, u0"}, and \code{Nu1} and \code{Nu0} hold the borrowed totals. See ADR 0005
+(\code{docs/adr/0005-mimosa2-borrow-and-single-visit.md}); its calibration is pending.
 
 \strong{Calibration of \code{"marginal"}.} In simulation (60 donors; weak and
 moderate effects; stable background and a 1.5-fold rise between visits;

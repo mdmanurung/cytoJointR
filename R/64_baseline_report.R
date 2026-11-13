@@ -45,8 +45,9 @@ BASELINE_AGREEMENT_LEVELS <- c("both", "pre_existing", "compass_only", "mimosa2_
 #' @return A data frame: the keys, `baseline_visit`, `compass_FS_baseline`,
 #'   `compass_PFS_baseline`, `compass_response_baseline`,
 #'   `compass_call_baseline`, the same four with `_followup`, MIMOSA2's
-#'   `delta`, `mimosa2_p_response`, `mimosa2_fdr`, `mimosa2_response`, and
-#'   `agreement` (a factor with the levels above).
+#'   `delta`, `mimosa2_p_response`, `mimosa2_fdr`, `mimosa2_response`, `control_source` (`"paired"`, `"marginal: ..."` or `"borrowed: ..."`;
+#'   `NA` for a donor MIMOSA2 left out), and `agreement` (a factor with the levels above). A call
+#'   on a borrowed control has pending calibration (see [cj_mimosa2()]).
 #' @export
 cj_baseline_report <- function(x, compass = NULL, mimosa2 = NULL, response_threshold = 0.5,
                                compass_args = list(), mimosa2_args = list()) {
@@ -77,12 +78,14 @@ cj_baseline_report <- function(x, compass = NULL, mimosa2 = NULL, response_thres
   out <- merge(out, pick("baseline_visit", "_baseline"), by = c(keys, "baseline_visit"), all.x = TRUE, sort = FALSE)
   m2 <- mimosa2$scores
   if (NROW(m2)) {
-    m2 <- m2[c(keys, "visit", "delta", "mimosa2_p_response", "mimosa2_fdr", "mimosa2_response")]
+    m2 <- m2[c(keys, "visit", "delta", "mimosa2_p_response", "mimosa2_fdr", "mimosa2_response",
+              "control_source")]
     if (anyDuplicated(m2[c(keys, "visit")]))
       stop("mimosa2$scores has more than one row per donor, stimulation, parent population and visit", call. = FALSE)
     out <- merge(out, m2, by = c(keys, "visit"), all.x = TRUE, sort = FALSE)
   } else {
     out[c("delta", "mimosa2_p_response", "mimosa2_fdr")] <- NA_real_
+    out$control_source <- NA_character_
     out$mimosa2_response <- NA
   }
   stopifnot("one report row per follow-up contrast" = nrow(out) == nrow(rows))
@@ -99,7 +102,7 @@ cj_baseline_report <- function(x, compass = NULL, mimosa2 = NULL, response_thres
   cols <- c(keys, "visit", "baseline_visit",
             paste0(rep(c("compass_FS", "compass_PFS", "compass_response", "compass_call"), 2),
                    rep(c("_baseline", "_followup"), each = 4)),
-            "delta", "mimosa2_p_response", "mimosa2_fdr", "mimosa2_response", "agreement")
+            "delta", "mimosa2_p_response", "mimosa2_fdr", "mimosa2_response", "control_source", "agreement")
   out <- out[order(out$stimulation, out$parent_population, out$visit, out$donor_id), cols]
   rownames(out) <- NULL
   out

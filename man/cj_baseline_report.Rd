@@ -32,8 +32,9 @@ is called, as in \code{\link[=cj_compass_report]{cj_compass_report()}}.}
 A data frame: the keys, \code{baseline_visit}, \code{compass_FS_baseline},
 \code{compass_PFS_baseline}, \code{compass_response_baseline},
 \code{compass_call_baseline}, the same four with \verb{_followup}, MIMOSA2's
-\code{delta}, \code{mimosa2_p_response}, \code{mimosa2_fdr}, \code{mimosa2_response}, and
-\code{agreement} (a factor with the levels above).
+\code{delta}, \code{mimosa2_p_response}, \code{mimosa2_fdr}, \code{mimosa2_response}, \code{control_source} (\code{"paired"}, \code{"marginal: ..."} or \code{"borrowed: ..."};
+\code{NA} for a donor MIMOSA2 left out), and \code{agreement} (a factor with the levels above). A call
+on a borrowed control has pending calibration (see \code{\link[=cj_mimosa2]{cj_mimosa2()}}).
 }
 \description{
 One row per donor, stimulation, parent population and follow-up visit. Each

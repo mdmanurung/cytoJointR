@@ -158,6 +158,12 @@ cj_run_polyicsflow <- function(x, markers = NULL, samples = NULL, gate = NULL, t
 #' head(qs$fluorescence[c("donor_id", "marker", "nicr")])
 cj_quickstart <- function(cells, markers, samples, gate = NULL, transform = NULL, control = "control",
                           n_boot = 0L, run = c("compass", "polyicsflow"), compass_args = list(), ...) {
+  removed <- intersect(c("fit", "epsilon", "fit_args"), names(list(...)))
+  if (length(removed)) {
+    stop("cj_quickstart() no longer takes ", paste0("`", removed, "`", collapse = ", "),
+         ". Fit with cytoJointStan::cj_fit() on the `data` element and score with cj_scores().",
+         call. = FALSE)
+  }
   x <- cj_from_cells(cells, markers, samples, gate = gate, transform = transform, control = control, ...)
   out <- list(gate = x$gate, data = x, description = cj_describe(x),
               fluorescence = cj_fluorescence_scores(x, n_boot = n_boot))

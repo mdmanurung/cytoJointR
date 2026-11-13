@@ -297,6 +297,19 @@ test_that("cj_quickstart returns gate, data, description and fluorescence scores
   expect_false(any(c("fit", "epsilon", "fit_args") %in% names(formals(cj_quickstart))))
 })
 
+test_that("cj_quickstart stops on the removed fit, epsilon and fit_args arguments", {
+  b <- build()
+  expect_error(
+    cj_quickstart(b$cells, MK, b$samples, transform = "none", control = "unstim", run = character(), fit = TRUE),
+    "cytoJointStan::cj_fit"
+  )
+  expect_error(
+    cj_quickstart(b$cells, MK, b$samples, transform = "none", control = "unstim", run = character(),
+                  epsilon = c(RMS = 0.005)),
+    "`epsilon`"
+  )
+})
+
 test_that("polyICSFlow event table agrees with the pattern counts", {
   b <- build()
   ev <- cytoJointR:::polyics_events(b$x)

@@ -117,10 +117,15 @@ print.cj_mimosa_fit <- function(x, ...) {
 #'
 #' @inheritParams cj_mimosa2
 #' @param visit The visit to analyse. Required when the data have more than one visit.
+#' @param fdr Threshold for `mimosa_response`, on `mimosa_fdr`.
+#' @param missing_control `"drop"` (default) or `"borrow"`; see *Details*.
 #' @return A `cj_mimosa` list with `fits` (named list of `cj_mimosa_fit`), `scores` (one
 #'   row per donor and fit: `ns`, `nu`, `Ns`, `Nu`, `mimosa_p_response`, `mimosa_fdr`,
 #'   `mimosa_response`, `control_source`), `groups` (one row per fit with its status) and
-#'   `excluded`.
+#'   `excluded` (donors left out, with the reason). `control_source` is `"paired"` for a donor's
+#'   own control and `"borrowed"` for a pooled one. `excluded$reason` is `"no control sample"`
+#'   under `"drop"` and `"no control to borrow"` under `"borrow"` (no pool: the donor's group is
+#'   unknown, has no control, or its controls total 0 cells).
 #' @references Finak G et al. (2014). Mixture models for single-cell assays with
 #'   applications to vaccine studies. *Biostatistics* 15(1):87-101.
 #'
@@ -170,14 +175,14 @@ cj_mimosa <- function(x, positive = "any", visit = NULL, fdr = 0.01, tol = 1e-5,
                                     parent_population = cf$parent_population, visit = visit,
                                     reason = reason)[!is.na(reason), ]
     keep <- is.na(reason)
+    grp <- data.frame(group = gid, stimulation = cf$stimulation[1], parent_population = cf$parent_population[1],
+                      visit = visit, n_donors = sum(keep))
     cf <- cf[keep, ]; miss <- miss[keep]
     n <- cbind(s = unname(pos[cf$stim_sample_id]), u = unname(pos[cf$control_sample_id]))
     Ntot <- cbind(s = as.numeric(x$samples$N[match(cf$stim_sample_id, x$samples$sample_id)]),
                   u = as.numeric(x$samples$N[match(cf$control_sample_id, x$samples$sample_id)]))
     if (borrow) { n[miss, "u"] <- pool$n[keep][miss]; Ntot[miss, "u"] <- pool$N[keep][miss] }
     dimnames(n) <- dimnames(Ntot) <- list(cf$donor_id, MIMOSA_SAMPLES)
-    grp <- data.frame(group = gid, stimulation = cf$stimulation[1], parent_population = cf$parent_population[1],
-                      visit = visit, n_donors = nrow(cf))
     if (nrow(cf) < 2L) {
       groups[[gid]] <- cbind(grp, status = "failed: fewer than 2 donors with the samples needed")
       next

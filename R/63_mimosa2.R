@@ -78,15 +78,22 @@ mimosa2_controls <- function(n, N) {
 
 # Pooled positive count and total of the control samples that share the donor's `borrow_by` values
 # (ADR 0005). ctrl_ids: candidate control samples of one visit and parent population; stim_ids: each
-# donor's stimulated sample at that visit, which carries the donor's `borrow_by` values. A donor whose
-# group has no control gets NA.
+# donor's stimulated sample at that visit, which carries the donor's `borrow_by` values. A donor gets
+# NA when its group is unknown (NA in a `borrow_by` column), has no control, or has controls that
+# total 0 cells. Controls with an unknown group feed no pool.
 mimosa2_pool <- function(samples, pos, ctrl_ids, stim_ids, borrow_by) {
   ctrl_ids <- unique(ctrl_ids[!is.na(ctrl_ids)])
-  key <- function(ids) do.call(paste, c(unname(as.list(samples[match(ids, samples$sample_id), borrow_by, drop = FALSE])),
-                                        sep = " | "))
+  key <- function(ids) {
+    vals <- samples[match(ids, samples$sample_id), borrow_by, drop = FALSE]
+    out <- do.call(paste, c(unname(as.list(vals)), sep = " | "))
+    out[!stats::complete.cases(vals)] <- NA_character_
+    out
+  }
   ctrl_key <- key(ctrl_ids)
   n_group <- tapply(pos[ctrl_ids], ctrl_key, sum)
   N_group <- tapply(as.numeric(samples$N[match(ctrl_ids, samples$sample_id)]), ctrl_key, sum)
+  n_group[N_group == 0] <- NA
+  N_group[N_group == 0] <- NA
   donor_key <- key(stim_ids)
   list(n = unname(n_group[donor_key]), N = unname(N_group[donor_key]))
 }
@@ -361,6 +368,12 @@ cj_mimosa2 <- function(x, positive = "any", baseline_visit = NULL, fdr = 0.01, t
                                       parent_population = cf$parent_population, visit = v,
                                       reason = reason)[!is.na(reason), ]
       keep <- is.na(reason)
+      grp <- data.frame(group = gid, stimulation = cf$stimulation[1], parent_population = cf$parent_population[1],
+                        visit = v, baseline_visit = baseline_visit, n_donors = sum(keep))
+      if (sum(keep) < 2L) {
+        groups[[gid]] <- cbind(grp, status = "failed: fewer than 2 donors with the samples needed")
+        next
+      }
       cf <- cf[keep, ]; cb <- cb[keep, ]
       m1 <- is.na(cf$control_sample_id); m0 <- is.na(cb$control_sample_id)
       control_source <- if (borrow)
@@ -378,12 +391,6 @@ cj_mimosa2 <- function(x, positive = "any", baseline_visit = NULL, fdr = 0.01, t
       if (borrow) {
         Ntot[m1, "u1"] <- pool1$N[keep][m1]; n[m1, "u1"] <- pool1$n[keep][m1]
         Ntot[m0, "u0"] <- pool0$N[keep][m0]; n[m0, "u0"] <- pool0$n[keep][m0]
-      }
-      grp <- data.frame(group = gid, stimulation = cf$stimulation[1], parent_population = cf$parent_population[1],
-                        visit = v, baseline_visit = baseline_visit, n_donors = nrow(cf))
-      if (nrow(cf) < 2L) {
-        groups[[gid]] <- cbind(grp, status = "failed: fewer than 2 donors with the samples needed")
-        next
       }
       fit <- tryCatch(mimosa2_fit(n, Ntot, tol = tol, maxit = maxit),
                       error = function(e) conditionMessage(e))

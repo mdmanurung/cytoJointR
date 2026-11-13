@@ -67,7 +67,10 @@ The paper leaves three things open, and the user chose (2026-11-13):
 Levels: level 1 is the stimulated sample of a responder, level 2 is background. Components: R (`s` at
 level 1, `u` at level 2) and NR (`s` and `u` pooled at level 2). Means are ordered by construction, as in
 ADR 0004. Initialisation: donors with `n_s/N_s > n_u/N_u` start as responders. Stopping rule as ADR 0004.
-Missing control: `"drop"` or `"borrow"` with the pool rule above.
+Missing control: `"drop"` or `"borrow"` with the pool rule above. `control_source` is `"paired"` or
+`"borrowed"`. A donor is left out with reason `"no control sample"` under `"drop"` and `"no control to
+borrow"` under `"borrow"`. A donor has no pool when its `borrow_by` value is NA, when its group has no
+control, or when the group's controls total 0 cells; controls with an NA `borrow_by` value feed no pool.
 
 ## Calibration (decided, pending)
 

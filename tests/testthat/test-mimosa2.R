@@ -173,3 +173,35 @@ test_that("'borrow' excludes a donor whose group has no control, and a donor wit
   expect_identical(mm$excluded$reason[mm$excluded$donor_id == "D09"], "no stimulated sample at baseline")
   expect_false(any(c("D40", "D09") %in% mm$scores$donor_id))
 })
+
+test_that("'borrow' gives no pool to an unknown group or to controls that total 0 cells", {
+  x <- mimosa2_arm_data()
+  x$contrasts$control_sample_id[x$contrasts$contrast_id == "D07_pre_CD4_CMV"] <- NA
+  x$samples$arm[x$samples$donor_id %in% c("D07", "D08")] <- NA
+  mm <- suppressMessages(cj_mimosa2(x, missing_control = "borrow", borrow_by = "arm"))
+  expect_identical(mm$excluded$reason[mm$excluded$donor_id == "D07"], "no control to borrow")
+  expect_false("D07" %in% mm$scores$donor_id)
+  # D08 keeps both controls, so it stays; its NA-group controls feed no pool.
+  expect_identical(mm$scores$control_source[mm$scores$donor_id == "D08"], "paired")
+  x <- mimosa2_arm_data()
+  x$contrasts$control_sample_id[x$contrasts$contrast_id == "D40_pre_CD4_CMV"] <- NA
+  x$samples$N[x$samples$condition == "control" & x$samples$visit == "pre" & x$samples$donor_id %in% sprintf("D%02d", 21:39)] <- 0
+  mm <- suppressWarnings(suppressMessages(cj_mimosa2(x, missing_control = "borrow", borrow_by = "arm")))
+  expect_identical(mm$excluded$reason[mm$excluded$donor_id == "D40"], "no control to borrow")
+})
+
+test_that("a group with every donor excluded keeps its status row and the other groups still fit", {
+  x <- mimosa2_arm_data()
+  seb <- x$contrasts[x$contrasts$visit == "post", ]
+  seb$stimulation <- "SEB"; seb$contrast_id <- sub("CMV", "SEB", seb$contrast_id)
+  seb$stim_sample_id <- sub("CMV", "SEB", seb$stim_sample_id)
+  x$contrasts <- rbind(x$contrasts, seb)
+  for (mc in c("drop", "borrow")) {
+    mm <- suppressMessages(cj_mimosa2(x, missing_control = mc, borrow_by = if (mc == "borrow") "arm"))
+    g <- mm$groups[mm$groups$stimulation == "SEB", ]
+    expect_identical(nrow(g), 1L)
+    expect_match(g$status, "fewer than 2")
+    expect_identical(g$n_donors, 0L)
+    expect_identical(mm$groups$status[mm$groups$stimulation == "CMV"], "fitted")
+  }
+})

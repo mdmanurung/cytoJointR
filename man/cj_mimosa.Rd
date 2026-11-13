@@ -22,14 +22,12 @@ cj_mimosa(
 
 \item{visit}{The visit to analyse. Required when the data have more than one visit.}
 
-\item{fdr}{Threshold for \code{mimosa2_response}, on \code{mimosa2_fdr}. 0.01 is the
-usual MIMOSA2 default.}
+\item{fdr}{Threshold for \code{mimosa_response}, on \code{mimosa_fdr}.}
 
 \item{tol, maxit}{EM stopping rule: stop when the log posterior changes by
 less than \code{tol} (relative), or after \code{maxit} iterations.}
 
-\item{missing_control}{\code{"drop"} (default), \code{"marginal"} or \code{"borrow"}; see
-\emph{Details}.}
+\item{missing_control}{\code{"drop"} (default) or \code{"borrow"}; see \emph{Details}.}
 
 \item{borrow_by}{With \code{missing_control = "borrow"}, the samples column(s) that define a donor's
 group; required there, and an error otherwise.}
@@ -38,7 +36,10 @@ group; required there, and an error otherwise.}
 A \code{cj_mimosa} list with \code{fits} (named list of \code{cj_mimosa_fit}), \code{scores} (one
 row per donor and fit: \code{ns}, \code{nu}, \code{Ns}, \code{Nu}, \code{mimosa_p_response}, \code{mimosa_fdr},
 \code{mimosa_response}, \code{control_source}), \code{groups} (one row per fit with its status) and
-\code{excluded}.
+\code{excluded} (donors left out, with the reason). \code{control_source} is \code{"paired"} for a donor's
+own control and \code{"borrowed"} for a pooled one. \code{excluded$reason} is \code{"no control sample"}
+under \code{"drop"} and \code{"no control to borrow"} under \code{"borrow"} (no pool: the donor's group is
+unknown, has no control, or its controls total 0 cells).
 }
 \description{
 The two-sample MIMOSA of Finak et al. (2014), written from the paper (ADR 0005,

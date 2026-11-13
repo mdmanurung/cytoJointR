@@ -1,4 +1,4 @@
-# cytoJointR 0.0.0.9000
+# cytoJointR 0.0.0.9001
 
 * The Stan count model moved to the new package cytoJointStan (tag `stan-layer-final` holds
   the last cytoJointR that had it). `cj_fit()`, `cj_default_priors()`, `cj_prior_predict()`
@@ -115,7 +115,7 @@
   mean with a Dirichlet-multinomial sample residual; `model = "m1"` stays for
   ablation. The default is a post hoc choice after the pre-registered rule
   found no calibrated model. CPS intervals are conservative when donors are homogeneous (coverage 0.98 to 1.00) and slightly narrow under marker-specific donor heterogeneity (0.81 to 0.84 of a nominal 0.90). See
-  `docs/adr/0002-default-model-m1dm.md`.
+  `docs/adr/0002-default-model-m1dm.md` (in cytoJointStan).
 * CCS is experimental: `cj_scores()`, `cj_score_draws()` and `cj_patterns()` add
   a logical `experimental` column (`TRUE` for CCS), `cj_scores()` emits one
   message per call, and plots label it "CCS (experimental)".

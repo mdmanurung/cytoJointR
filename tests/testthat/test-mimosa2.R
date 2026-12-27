@@ -117,91 +117,21 @@ test_that("a donor with both controls missing stays excluded under 'marginal'", 
   expect_identical(mm$excluded$reason[mm$excluded$donor_id == "D03"], "no control sample at either visit")
 })
 
-# Borrowed controls (ADR 0005): the pool is the other controls of the same visit and parent population
-# that share the donor's `borrow_by` values; counts and totals are summed (pooled counts, full total).
-mimosa2_arm_data <- function() {
+test_that("missing_control = 'borrow' is withheld in v1.0.0", {
   x <- mimosa2_data()$x
-  donors <- unique(x$samples$donor_id)
-  x$samples$arm <- ifelse(x$samples$donor_id %in% donors[1:20], "A", "B")
-  x
-}
-mimosa2_pooled <- function(x, ids) {
-  c(n = sum(x$counts[ids, "IFNG+ TNF-"]), N = sum(x$samples$N[match(ids, x$samples$sample_id)]))
-}
-
-test_that("missing_control = 'borrow' needs borrow_by, and borrow_by needs 'borrow'", {
-  x <- mimosa2_arm_data()
-  expect_error(cj_mimosa2(x, missing_control = "borrow"), "borrow_by")
-  expect_error(cj_mimosa2(x, missing_control = "borrow", borrow_by = "nope"), "nope")
-  expect_error(cj_mimosa2(x, borrow_by = "arm"), "borrow")
-})
-
-test_that("a borrowed control is the pooled counts of the same-arm controls at that visit", {
-  x <- mimosa2_arm_data()
-  x$contrasts$control_sample_id[x$contrasts$contrast_id == "D07_pre_CD4_CMV"] <- NA
-  expect_message(mm <- cj_mimosa2(x, missing_control = "borrow", borrow_by = "arm"), "borrow")
-  s <- mm$scores
-  # Pool: the pre-visit controls of arm A donors D01..D20 except D07 (it has none).
-  ids <- sprintf("D%02d_pre_control", setdiff(1:20, 7))
-  pooled <- mimosa2_pooled(x, ids)
-  expect_identical(s$control_source[s$donor_id == "D07"], "borrowed: u0")
-  expect_equal(s$nu0[s$donor_id == "D07"], unname(pooled["n"]))
-  expect_equal(s$Nu0[s$donor_id == "D07"], unname(pooled["N"]))
-  expect_true(all(s$control_source[s$donor_id != "D07"] == "paired"))
-  expect_true(is.finite(s$mimosa2_p_response[s$donor_id == "D07"]))
-  expect_identical(mm$groups$n_donors, 40L)
-})
-
-test_that("a donor with both controls missing enters under 'borrow' with both controls pooled", {
-  x <- mimosa2_arm_data()
-  x$contrasts$control_sample_id[x$contrasts$contrast_id %in% c("D03_pre_CD4_CMV", "D03_post_CD4_CMV")] <- NA
-  mm <- suppressMessages(cj_mimosa2(x, missing_control = "borrow", borrow_by = "arm"))
-  s <- mm$scores[mm$scores$donor_id == "D03", ]
-  expect_identical(s$control_source, "borrowed: u1, u0")
-  expect_equal(s$nu1, unname(mimosa2_pooled(x, sprintf("D%02d_post_control", setdiff(1:20, 3)))["n"]))
-  expect_equal(s$nu0, unname(mimosa2_pooled(x, sprintf("D%02d_pre_control", setdiff(1:20, 3)))["n"]))
-  expect_false("D03" %in% mm$excluded$donor_id)
-})
-
-test_that("'borrow' excludes a donor whose group has no control, and a donor with no stimulated sample", {
-  x <- mimosa2_arm_data()
-  x$samples$arm[x$samples$donor_id == "D40"] <- "C"
-  x$contrasts$control_sample_id[x$contrasts$contrast_id == "D40_pre_CD4_CMV"] <- NA
-  x$contrasts <- x$contrasts[x$contrasts$contrast_id != "D09_pre_CD4_CMV", ]
-  mm <- suppressMessages(cj_mimosa2(x, missing_control = "borrow", borrow_by = "arm"))
-  expect_identical(mm$excluded$reason[mm$excluded$donor_id == "D40"], "no control to borrow")
-  expect_identical(mm$excluded$reason[mm$excluded$donor_id == "D09"], "no stimulated sample at baseline")
-  expect_false(any(c("D40", "D09") %in% mm$scores$donor_id))
-})
-
-test_that("'borrow' gives no pool to an unknown group or to controls that total 0 cells", {
-  x <- mimosa2_arm_data()
-  x$contrasts$control_sample_id[x$contrasts$contrast_id == "D07_pre_CD4_CMV"] <- NA
-  x$samples$arm[x$samples$donor_id %in% c("D07", "D08")] <- NA
-  mm <- suppressMessages(cj_mimosa2(x, missing_control = "borrow", borrow_by = "arm"))
-  expect_identical(mm$excluded$reason[mm$excluded$donor_id == "D07"], "no control to borrow")
-  expect_false("D07" %in% mm$scores$donor_id)
-  # D08 keeps both controls, so it stays; its NA-group controls feed no pool.
-  expect_identical(mm$scores$control_source[mm$scores$donor_id == "D08"], "paired")
-  x <- mimosa2_arm_data()
-  x$contrasts$control_sample_id[x$contrasts$contrast_id == "D40_pre_CD4_CMV"] <- NA
-  x$samples$N[x$samples$condition == "control" & x$samples$visit == "pre" & x$samples$donor_id %in% sprintf("D%02d", 21:39)] <- 0
-  mm <- suppressWarnings(suppressMessages(cj_mimosa2(x, missing_control = "borrow", borrow_by = "arm")))
-  expect_identical(mm$excluded$reason[mm$excluded$donor_id == "D40"], "no control to borrow")
+  expect_error(cj_mimosa2(x, missing_control = "borrow"), "should be one of")
 })
 
 test_that("a group with every donor excluded keeps its status row and the other groups still fit", {
-  x <- mimosa2_arm_data()
+  x <- mimosa2_data()$x
   seb <- x$contrasts[x$contrasts$visit == "post", ]
   seb$stimulation <- "SEB"; seb$contrast_id <- sub("CMV", "SEB", seb$contrast_id)
   seb$stim_sample_id <- sub("CMV", "SEB", seb$stim_sample_id)
   x$contrasts <- rbind(x$contrasts, seb)
-  for (mc in c("drop", "borrow")) {
-    mm <- suppressMessages(cj_mimosa2(x, missing_control = mc, borrow_by = if (mc == "borrow") "arm"))
-    g <- mm$groups[mm$groups$stimulation == "SEB", ]
-    expect_identical(nrow(g), 1L)
-    expect_match(g$status, "fewer than 2")
-    expect_identical(g$n_donors, 0L)
-    expect_identical(mm$groups$status[mm$groups$stimulation == "CMV"], "fitted")
-  }
+  mm <- suppressMessages(cj_mimosa2(x, missing_control = "drop"))
+  g <- mm$groups[mm$groups$stimulation == "SEB", ]
+  expect_identical(nrow(g), 1L)
+  expect_match(g$status, "fewer than 2")
+  expect_identical(g$n_donors, 0L)
+  expect_identical(mm$groups$status[mm$groups$stimulation == "CMV"], "fitted")
 })

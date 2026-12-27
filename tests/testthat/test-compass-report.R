@@ -64,6 +64,14 @@ test_that("concordance flags both kinds of disagreement and a missing control", 
   expect_equal(as.character(rep$concordance[5:6]), rep("no_response_no_magnitude", 2))
   expect_equal(rep$discordant, c(FALSE, TRUE, FALSE, TRUE, FALSE, FALSE))
   expect_equal(rep$compass_call, resp > 0.5)
+  expect_equal(rep$compass_call_response, resp > 0.5)
+  # When compass_max_gamma is present, it drives concordance while compass_call_response stays separate (D7).
+  comp_mg <- fake_compass(x, rep(0.3, n))
+  comp_mg$compass_max_gamma <- resp
+  expect_warning(rmg <- cj_compass_report(x, compass = comp_mg, n_draws = 500, seed = 1), "poorly determined")
+  expect_equal(rmg$compass_call_max_gamma, resp > 0.5)
+  expect_equal(rmg$compass_call, resp > 0.5)
+  expect_true(all(!rmg$compass_call_response))
   # response_threshold moves the call; magnitude_floor moves the magnitude test.
   expect_warning(r2 <- cj_compass_report(x, compass = fake_compass(x, resp), n_draws = 500, seed = 1,
                                          response_threshold = 0.95), "poorly determined")

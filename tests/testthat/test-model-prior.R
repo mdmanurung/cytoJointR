@@ -17,8 +17,8 @@ test_that("cj_prior_predict returns valid cj_draws labelled as prior draws", {
   expect_identical(pp$p, pp2$p)
 })
 
-test_that("priors are validated and defaults are marked illustrative", {
-  expect_match(attr(cj_default_priors(), "status"), "NOT_VALIDATED")
+test_that("priors are validated and defaults record SBC status", {
+  expect_match(attr(cj_default_priors(), "status"), "SBC_CHECKED")
   sim <- cj_simulate_counts(n_donors = 3, seed = 1)
   expect_error(cj_prior_predict(sim$data, priors = list(nope = 1)), "unknown priors")
 })

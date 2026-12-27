@@ -17,14 +17,19 @@
 #'   patterns, and it must be a nonnegative integer.
 #' @param markers Character vector of functional marker names (1 to 8). The
 #'   first marker is the low bit of the pattern index.
+#' @param control Value in `samples$condition` that identifies unstimulated
+#'   control samples (default `"control"`). If another label is supplied, it is
+#'   remapped to `"control"` internally.
 #'
 #' @details
-#' A stimulated sample without a control sample gets `control_sample_id = NA`.
-#' More than one control sample in a donor x visit x parent population cell is
-#' an error: v0.1 has no replicate pooling policy. One control may serve several
-#' stimulations and is stored once. Samples with `N = 0` are kept and listed in
-#' `provenance$unobserved`; all samples at `N = 0` is an error. Samples whose
-#' all-negative count was absent and not reconstructed (no `N`) are listed in
+#' A stimulated sample without a valid (`N > 0`) control sample gets
+#' `control_sample_id = NA`. More than one control sample in a donor x visit x
+#' parent population cell is an error (duplicate control wells are not pooled
+#' automatically). One control may serve several stimulations and is stored
+#' once. Samples with `N = 0` are kept and listed in `provenance$unobserved`
+#' (and named in `print()`), and a zero-event control is treated as missing; all
+#' samples at `N = 0` is an error. Samples whose all-negative count was absent
+#' and not reconstructed (no `N`) trigger a warning and are listed in
 #' `provenance$all_negative_assumed_zero`.
 #'
 #' @return A `cj_data` object.
@@ -39,9 +44,10 @@
 #' x <- cj_from_counts(counts, samples, c("IFNG", "TNF"))
 #' x
 #' @export
-cj_from_counts <- function(counts, samples, markers) {
+cj_from_counts <- function(counts, samples, markers, control = CONTROL_CONDITION) {
   bits <- cj_bits(markers)
-  stopifnot(is.data.frame(counts), is.data.frame(samples))
+  stopifnot(is.data.frame(counts), is.data.frame(samples),
+            is.character(control), length(control) == 1L, !is.na(control), nzchar(control))
   key_cols <- c("sample_id", "donor_id", "visit", "parent_population", "condition")
 
   # Samples table ------------------------------------------------------------
@@ -57,10 +63,19 @@ cj_from_counts <- function(counts, samples, markers) {
     stop("visit must be a factor with explicit levels, e.g. factor(visit, levels = c('v1', 'v2'))",
          call. = FALSE)
   samples$condition <- as.character(samples$condition)
+  if (!identical(control, CONTROL_CONDITION)) {
+    if (any(samples$condition == CONTROL_CONDITION))
+      stop("samples$condition already contains '", CONTROL_CONDITION,
+           "' while control = '", control, "'", call. = FALSE)
+    samples$condition[samples$condition == control] <- CONTROL_CONDITION
+  }
   bad <- samples$condition != CONTROL_CONDITION & tolower(trimws(samples$condition)) == CONTROL_CONDITION
   if (any(bad) || any(tolower(samples$condition) %in% c("unstim", "unstimulated")))
-    stop("condition must be exactly '", CONTROL_CONDITION, "' for control samples; ",
+    stop("condition must be exactly '", CONTROL_CONDITION, "' for control samples (or set control = ...); ",
          "a stimulation may not be named like a control", call. = FALSE)
+  if (!any(samples$condition == CONTROL_CONDITION))
+    warning("no sample has condition == '", control, "'; all contrasts will lack a control sample",
+            call. = FALSE)
   for (k in c("sample_id", "donor_id", "parent_population")) samples[[k]] <- as.character(samples[[k]])
   S <- nrow(samples)
   K <- nrow(bits)
@@ -121,11 +136,17 @@ cj_from_counts <- function(counts, samples, markers) {
   samples <- samples[c(SAMPLE_COLUMNS, setdiff(names(samples), SAMPLE_COLUMNS))]
   rownames(samples) <- NULL
 
+  assumed_zero <- samples$sample_id[!seen[, 1L] & !recon & samples$N > 0]
+  if (length(assumed_zero))
+    warning("missing all-negative pattern with no explicit N; assumed 0 (percentages may inflate) in: ",
+            paste(assumed_zero, collapse = ", "), call. = FALSE)
+
   contrasts <- derive_contrasts(samples)
 
   new_cj_data(counts_mat, samples, contrasts, bits, provenance = list(
     source = "counts",
     unobserved = samples$sample_id[samples$N == 0],
+    n_zero_control = sum(samples$condition == CONTROL_CONDITION & samples$N == 0),
     all_negative_reconstructed = samples$sample_id[recon],
     all_negative_assumed_zero = samples$sample_id[!seen[, 1L] & !recon]))
 }

@@ -203,11 +203,18 @@ withr_seed <- function(seed, expr) {
 #' @export
 summary.cj_data <- function(object, ...) {
   ct <- object$contrasts
+  s <- object$samples
+  zero_samples <- s$sample_id[s$N == 0]
+  n_zero_control <- sum(s$condition == CONTROL_CONDITION & s$N == 0)
+  assumed_zero <- object$provenance$all_negative_assumed_zero
+  if (is.null(assumed_zero)) assumed_zero <- character()
   structure(list(
-    donors = unique(object$samples$donor_id), visits = levels(object$samples$visit),
-    stimulations = unique(ct$stimulation), n_samples = nrow(object$samples),
+    donors = unique(s$donor_id), visits = levels(s$visit),
+    stimulations = unique(ct$stimulation), n_samples = nrow(s),
     n_contrasts = nrow(ct), no_control = ct$contrast_id[is.na(ct$control_sample_id)],
-    N_range = range(object$samples$N), markers = object$markers), class = "summary.cj_data")
+    zero_samples = zero_samples, n_zero_control = n_zero_control,
+    all_negative_assumed_zero = assumed_zero,
+    N_range = range(s$N), markers = object$markers), class = "summary.cj_data")
 }
 
 #' @rdname summary.cj_data
@@ -221,6 +228,12 @@ print.summary.cj_data <- function(x, ...) {
   cat("Contrasts: ", x$n_contrasts, "; without a control sample: ", length(x$no_control),
       if (length(x$no_control)) paste0(" (", paste(x$no_control, collapse = ", "), ")"), "\n", sep = "")
   cat("N range: ", x$N_range[1], " to ", x$N_range[2], "\n", sep = "")
+  if (length(x$zero_samples))
+    cat("Zero-event samples (", length(x$zero_samples), ", controls: ", x$n_zero_control, "): ",
+        paste(x$zero_samples, collapse = ", "), "\n", sep = "")
+  if (length(x$all_negative_assumed_zero))
+    cat("All-negative assumed 0 (", length(x$all_negative_assumed_zero), "): ",
+        paste(x$all_negative_assumed_zero, collapse = ", "), "\n", sep = "")
   invisible(x)
 }
 

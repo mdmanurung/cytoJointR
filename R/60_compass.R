@@ -342,6 +342,8 @@ cj_compass <- function(x, category_filter = COMPASS_DEFAULT_FILTER, verbose = FA
     resp <- function(deg) if (length(x$markers) >= deg)
       suppressMessages(COMPASS::Response(fit, degree = deg))[cg$donor_id, 1] else
         rep(NA_real_, nrow(cg))
+    mg <- fit$fit$mean_gamma
+    max_gamma <- unname(apply(mg[, -ncol(mg), drop = FALSE], 1L, max)[cg$donor_id])
     tidy[[g]] <- data.frame(
       contrast_id = cg$contrast_id, donor_id = cg$donor_id, stimulation = cg$stimulation,
       visit = cg$visit, parent_population = cg$parent_population,
@@ -349,12 +351,15 @@ cj_compass <- function(x, category_filter = COMPASS_DEFAULT_FILTER, verbose = FA
       compass_PFS = unname(COMPASS::PolyfunctionalityScore(fit)[cg$donor_id]),
       compass_response_degree1 = unname(resp(1)),
       compass_response_degree2 = unname(resp(2)),
+      compass_max_gamma = max_gamma,
+      compass_call_max_gamma = max_gamma > COMPASS_GAMMA_CALL,
       control_source = cg$control_source, control_fallback = cg$control_fallback,
       control_shift_check = cg$control_shift_check)
-    if (!is.null(diag[[g]]))
-      tidy[[g]] <- cbind(tidy[[g]], diag[[g]][match(cg$donor_id, diag[[g]]$donor_id),
-                                              setdiff(names(diag[[g]]), c("group", "donor_id"))],
+    if (!is.null(diag[[g]])) {
+      dcols <- setdiff(names(diag[[g]]), c("group", "donor_id", "compass_max_gamma", "compass_call_max_gamma"))
+      tidy[[g]] <- cbind(tidy[[g]], diag[[g]][match(cg$donor_id, diag[[g]]$donor_id), dcols, drop = FALSE],
                          row.names = NULL)
+    }
   }
   bind <- function(l) if (length(l)) do.call(rbind, unname(l))
   # A group whose extra runs failed has no convergence columns: pad them with NA.

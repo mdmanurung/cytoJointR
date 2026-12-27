@@ -88,13 +88,16 @@ print.cj_mimosa_fit <- function(x, ...) {
   invisible(x)
 }
 
-#' Positivity calls for one visit with a native MIMOSA model
+#' Positivity calls for one visit with a MIMOSA-like model
 #'
-#' The two-sample MIMOSA of Finak et al. (2014), written from the paper (ADR 0005,
-#' `docs/adr/0005-mimosa2-borrow-and-single-visit.md`) and sharing no code with the
-#' upstream package. For designs without a baseline: each donor has one stimulated and
-#' one control sample at one visit, and the model asks whether the stimulated proportion
-#' is above the control proportion. Use [cj_mimosa2()] when a baseline visit exists.
+#' A MIMOSA-like two-sample beta-binomial mixture model inspired by Finak et al.
+#' (2014), written from the paper (ADR 0005,
+#' `docs/adr/0005-mimosa2-borrow-and-single-visit.md`) and sharing no code with
+#' the upstream package. It has **not** been validated for parity against the
+#' Bioconductor `MIMOSA` package. For designs without a baseline: each donor has
+#' one stimulated and one control sample at one visit, and the model asks
+#' whether the stimulated proportion is above the control proportion. Use
+#' [cj_mimosa2()] when a baseline visit exists.
 #'
 #' @details
 #' **The model.** Two components. A responder has its stimulated sample at a higher
@@ -109,23 +112,20 @@ print.cj_mimosa_fit <- function(x, ...) {
 #'
 #' **Subset.** As in [cj_mimosa2()]: `positive = "any"` or one marker.
 #'
-#' **Missing controls.** `missing_control = "drop"` (default) leaves a donor without a
-#' control sample out and lists it in `excluded`. `"borrow"` with `borrow_by` replaces the
-#' control by the pooled counts of the other controls of the same parent population at
-#' that visit that share the donor's `borrow_by` values, with the pooled total (see the
-#' *Borrowed controls* paragraph of [cj_mimosa2()]). Its calibration is pending.
+#' **Missing controls.** `missing_control = "drop"` (only mode in v1.0.0) leaves
+#' a donor without a control sample out and lists it in `excluded`. Control
+#' borrowing (`"borrow"`) was withheld from v1.0.0 after failing dev calibration
+#' (ADR 0005).
 #'
 #' @inheritParams cj_mimosa2
 #' @param visit The visit to analyse. Required when the data have more than one visit.
 #' @param fdr Threshold for `mimosa_response`, on `mimosa_fdr`.
-#' @param missing_control `"drop"` (default) or `"borrow"`; see *Details*.
+#' @param missing_control `"drop"` (only supported mode in v1.0.0); see *Details*.
 #' @return A `cj_mimosa` list with `fits` (named list of `cj_mimosa_fit`), `scores` (one
 #'   row per donor and fit: `ns`, `nu`, `Ns`, `Nu`, `mimosa_p_response`, `mimosa_fdr`,
 #'   `mimosa_response`, `control_source`), `groups` (one row per fit with its status) and
-#'   `excluded` (donors left out, with the reason). `control_source` is `"paired"` for a donor's
-#'   own control and `"borrowed"` for a pooled one. `excluded$reason` is `"no control sample"`
-#'   under `"drop"` and `"no control to borrow"` under `"borrow"` (no pool: the donor's group is
-#'   unknown, has no control, or its controls total 0 cells).
+#'   `excluded` (donors left out, with the reason). `control_source` is `"paired"`.
+#'   `excluded$reason` is `"no control sample"`.
 #' @references Finak G et al. (2014). Mixture models for single-cell assays with
 #'   applications to vaccine studies. *Biostatistics* 15(1):87-101.
 #'
@@ -133,8 +133,8 @@ print.cj_mimosa_fit <- function(x, ...) {
 #'   semiparametric hierarchical mixture method. *Biostatistics* 5(2):155-176.
 #' @export
 cj_mimosa <- function(x, positive = "any", visit = NULL, fdr = 0.01, tol = 1e-5, maxit = 100L,
-                      missing_control = c("drop", "borrow"), borrow_by = NULL) {
-  missing_control <- match.arg(missing_control)
+                      missing_control = "drop") {
+  missing_control <- match.arg(missing_control, choices = "drop")
   if (inherits(x, "cj_fit")) x <- x$data
   if (!inherits(x, "cj_data")) stop("x must be a cj_data or cj_fit", call. = FALSE)
   if (!(length(positive) == 1L && positive %in% c("any", x$markers)))
@@ -143,15 +143,6 @@ cj_mimosa <- function(x, positive = "any", visit = NULL, fdr = 0.01, tol = 1e-5,
   if (is.null(visit) && length(visits) == 1L) visit <- visits
   if (!(length(visit) == 1L && visit %in% visits))
     stop("visit must be one of the visit levels: ", paste(visits, collapse = ", "), call. = FALSE)
-  borrow <- missing_control == "borrow"
-  if (borrow) {
-    if (is.null(borrow_by)) stop("missing_control = \"borrow\" needs borrow_by: the samples column(s) that define a donor's group", call. = FALSE)
-    if (length(bad <- setdiff(borrow_by, names(x$samples))))
-      stop("borrow_by is not a column of the samples table: ", paste(bad, collapse = ", "), call. = FALSE)
-    message("missing_control = \"borrow\": a missing control is replaced by the pooled counts of the other controls ",
-            "that share ", paste(borrow_by, collapse = ", "), "; its total is the pooled total, so check the calls ",
-            "against a paired-only fit")
-  } else if (!is.null(borrow_by)) stop("borrow_by is used only with missing_control = \"borrow\"", call. = FALSE)
 
   cols <- if (positive == "any") rowSums(x$bits) > 0 else x$bits[, positive] == 1L
   pos <- rowSums(x$counts[, cols, drop = FALSE])
@@ -163,12 +154,7 @@ cj_mimosa <- function(x, positive = "any", visit = NULL, fdr = 0.01, tol = 1e-5,
   for (g in unique(paste(fu$stimulation, fu$parent_population, sep = " | "))) {
     cf <- fu[paste(fu$stimulation, fu$parent_population, sep = " | ") == g, ]
     miss <- is.na(cf$control_sample_id)
-    pool <- list(n = rep(NA_real_, nrow(cf)), N = rep(NA_real_, nrow(cf)))
-    if (borrow)
-      pool <- mimosa2_pool(x$samples, pos, fu$control_sample_id[fu$parent_population == cf$parent_population[1]],
-                           cf$stim_sample_id, borrow_by)
-    reason <- if (borrow) ifelse(miss & is.na(pool$N), "no control to borrow", NA_character_)
-              else ifelse(miss, "no control sample", NA_character_)
+    reason <- ifelse(miss, "no control sample", NA_character_)
     gid <- paste(g, visit, sep = " | ")
     if (any(!is.na(reason)))
       excluded[[gid]] <- data.frame(donor_id = cf$donor_id, stimulation = cf$stimulation,
@@ -177,11 +163,10 @@ cj_mimosa <- function(x, positive = "any", visit = NULL, fdr = 0.01, tol = 1e-5,
     keep <- is.na(reason)
     grp <- data.frame(group = gid, stimulation = cf$stimulation[1], parent_population = cf$parent_population[1],
                       visit = visit, n_donors = sum(keep))
-    cf <- cf[keep, ]; miss <- miss[keep]
+    cf <- cf[keep, ]
     n <- cbind(s = unname(pos[cf$stim_sample_id]), u = unname(pos[cf$control_sample_id]))
     Ntot <- cbind(s = as.numeric(x$samples$N[match(cf$stim_sample_id, x$samples$sample_id)]),
                   u = as.numeric(x$samples$N[match(cf$control_sample_id, x$samples$sample_id)]))
-    if (borrow) { n[miss, "u"] <- pool$n[keep][miss]; Ntot[miss, "u"] <- pool$N[keep][miss] }
     dimnames(n) <- dimnames(Ntot) <- list(cf$donor_id, MIMOSA_SAMPLES)
     if (nrow(cf) < 2L) {
       groups[[gid]] <- cbind(grp, status = "failed: fewer than 2 donors with the samples needed")
@@ -199,15 +184,14 @@ cj_mimosa <- function(x, positive = "any", visit = NULL, fdr = 0.01, tol = 1e-5,
       Ns = Ntot[, "s"], Nu = Ntot[, "u"],
       mimosa_p_response = if (ok) unname(fit$p_response) else NA_real_,
       mimosa_fdr = unname(q), mimosa_response = unname(q) < fdr,
-      control_source = ifelse(miss, "borrowed", "paired"), row.names = NULL)
+      control_source = rep("paired", nrow(cf)), row.names = NULL)
   }
   bind <- function(l, empty) if (length(l)) do.call(rbind, unname(l)) else empty
   excluded <- bind(excluded, data.frame(donor_id = character(), stimulation = character(),
                                         parent_population = character(), visit = character(),
                                         reason = character()))
   if (nrow(excluded))
-    message(nrow(excluded), " donor-fit(s) left out of MIMOSA (",
-            if (borrow) "a control to borrow is needed" else "a control sample is needed", "); see $excluded")
+    message(nrow(excluded), " donor-fit(s) left out of MIMOSA (a control sample is needed); see $excluded")
   structure(list(fits = fits, scores = bind(tidy, NULL), groups = bind(groups, NULL), excluded = excluded),
             class = "cj_mimosa")
 }

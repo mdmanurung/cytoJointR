@@ -60,15 +60,16 @@ compass_run_diagnostics <- function(fits, rhat_max = Inf) {
     donor_id = donors,
     compass_runs = length(fits),
     compass_runs_called = called,
-    compass_max_gamma = rowMeans(max_gamma),
+    compass_max_gamma_mean = rowMeans(max_gamma),
     compass_gamma_rhat = gm[, "rhat"], compass_gamma_ess = gm[, "ess"],
     compass_FS_rhat = fs[, "rhat"], compass_FS_ess = fs[, "ess"],
     compass_PFS_rhat = pf[, "rhat"], compass_PFS_ess = pf[, "ess"],
     row.names = NULL)
-  out$compass_call <- max_gamma[, 1L] > COMPASS_GAMMA_CALL # the call of the first run: the one cj_compass() reports
+  out$compass_call_max_gamma <- max_gamma[, 1L] > COMPASS_GAMMA_CALL
+  out$compass_call <- out$compass_call_max_gamma # backwards-compatible alias for run 1
   out$compass_call_disagree <- out$compass_runs_called > 0L & out$compass_runs_called < length(fits)
   # Runs that make the same call as the reported one; a tie or less means the reported call is not backed.
-  support <- ifelse(out$compass_call, out$compass_runs_called, length(fits) - out$compass_runs_called)
+  support <- ifelse(out$compass_call_max_gamma, out$compass_runs_called, length(fits) - out$compass_runs_called)
   out$compass_call_unsupported <- support <= length(fits) / 2
   out$compass_rhat_high <- pmax(out$compass_gamma_rhat, out$compass_FS_rhat,
                                 out$compass_PFS_rhat, na.rm = TRUE) > rhat_max

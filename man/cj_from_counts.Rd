@@ -4,7 +4,7 @@
 \alias{cj_from_counts}
 \title{Build a \code{cj_data} object from exact pattern counts}
 \usage{
-cj_from_counts(counts, samples, markers)
+cj_from_counts(counts, samples, markers, control = CONTROL_CONDITION)
 }
 \arguments{
 \item{counts}{Long data frame: \code{sample_id}, one logical or 0/1 column per
@@ -19,6 +19,10 @@ patterns, and it must be a nonnegative integer.}
 
 \item{markers}{Character vector of functional marker names (1 to 8). The
 first marker is the low bit of the pattern index.}
+
+\item{control}{Value in \code{samples$condition} that identifies unstimulated
+control samples (default \code{"control"}). If another label is supplied, it is
+remapped to \code{"control"} internally.}
 }
 \value{
 A \code{cj_data} object.
@@ -29,12 +33,14 @@ with 0 so all 2^J patterns exist, and pairs every stimulated sample with the
 control sample of the same donor, visit and parent population.
 }
 \details{
-A stimulated sample without a control sample gets \code{control_sample_id = NA}.
-More than one control sample in a donor x visit x parent population cell is
-an error: v0.1 has no replicate pooling policy. One control may serve several
-stimulations and is stored once. Samples with \code{N = 0} are kept and listed in
-\code{provenance$unobserved}; all samples at \code{N = 0} is an error. Samples whose
-all-negative count was absent and not reconstructed (no \code{N}) are listed in
+A stimulated sample without a valid (\code{N > 0}) control sample gets
+\code{control_sample_id = NA}. More than one control sample in a donor x visit x
+parent population cell is an error (duplicate control wells are not pooled
+automatically). One control may serve several stimulations and is stored
+once. Samples with \code{N = 0} are kept and listed in \code{provenance$unobserved}
+(and named in \code{print()}), and a zero-event control is treated as missing; all
+samples at \code{N = 0} is an error. Samples whose all-negative count was absent
+and not reconstructed (no \code{N}) trigger a warning and are listed in
 \code{provenance$all_negative_assumed_zero}.
 }
 \examples{

@@ -92,3 +92,38 @@ test_that("cj_from_gatingset runs on a real GatingSet", {
   x <- cj_from_gatingset(gs, "root", c(A = "Apos", B = "Bpos"), samples)
   expect_equal(unname(rowSums(x$counts)), c(200, 200))
 })
+
+test_that("zero-event control is treated as missing (Blocker 1 / D2) and named in summary", {
+  counts <- expand.grid(sample_id = c("D1_ctrl", "D1_cmv"), IFNG = 0:1, TNF = 0:1,
+                        stringsAsFactors = FALSE)
+  counts$count <- c(0L, 800L, 0L, 90L, 0L, 60L, 0L, 50L)
+  samples <- data.frame(sample_id = c("D1_ctrl", "D1_cmv"), donor_id = "D1",
+                        visit = factor("v1"), parent_population = "CD4",
+                        condition = c("control", "CMV"))
+  x <- cj_from_counts(counts, samples, c("IFNG", "TNF"))
+  expect_true(is.na(x$contrasts$control_sample_id))
+  expect_identical(x$provenance$n_zero_control, 1L)
+  sm <- summary(x)
+  expect_identical(sm$zero_samples, "D1_ctrl")
+  expect_identical(sm$n_zero_control, 1L)
+  expect_output(print(x), "Zero-event samples \\(1, controls: 1\\): D1_ctrl")
+})
+
+test_that("missing all-negative row without N warns (D5), and control= remaps or warns (D6)", {
+  counts <- data.frame(sample_id = c("D1_u", "D1_s"), IFNG = c(1L, 1L), count = c(10L, 40L))
+  samples <- data.frame(sample_id = c("D1_u", "D1_s"), donor_id = "D1",
+                        visit = factor("v1"), parent_population = "CD4",
+                        condition = c("DMSO", "CMV"))
+  expect_warning(
+    x <- cj_from_counts(counts, samples, "IFNG", control = "DMSO"),
+    "missing all-negative pattern"
+  )
+  expect_identical(x$contrasts$control_sample_id, "D1_u")
+  # No sample matching control warns
+  counts2 <- expand.grid(sample_id = c("D1_s1", "D1_s2"), IFNG = 0:1, stringsAsFactors = FALSE)
+  counts2$count <- c(900L, 800L, 10L, 50L)
+  samples2 <- data.frame(sample_id = c("D1_s1", "D1_s2"), donor_id = "D1",
+                         visit = factor("v1"), parent_population = "CD4",
+                         condition = c("CMV", "SEB"))
+  expect_warning(cj_from_counts(counts2, samples2, "IFNG"), "no sample has condition")
+})

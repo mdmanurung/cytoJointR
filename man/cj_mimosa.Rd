@@ -2,7 +2,7 @@
 % Please edit documentation in R/63_mimosa.R
 \name{cj_mimosa}
 \alias{cj_mimosa}
-\title{Positivity calls for one visit with a native MIMOSA model}
+\title{Positivity calls for one visit with a MIMOSA-like model}
 \usage{
 cj_mimosa(
   x,
@@ -11,8 +11,7 @@ cj_mimosa(
   fdr = 0.01,
   tol = 1e-05,
   maxit = 100L,
-  missing_control = c("drop", "borrow"),
-  borrow_by = NULL
+  missing_control = "drop"
 )
 }
 \arguments{
@@ -27,26 +26,24 @@ cj_mimosa(
 \item{tol, maxit}{EM stopping rule: stop when the log posterior changes by
 less than \code{tol} (relative), or after \code{maxit} iterations.}
 
-\item{missing_control}{\code{"drop"} (default) or \code{"borrow"}; see \emph{Details}.}
-
-\item{borrow_by}{With \code{missing_control = "borrow"}, the samples column(s) that define a donor's
-group; required there, and an error otherwise.}
+\item{missing_control}{\code{"drop"} (only supported mode in v1.0.0); see \emph{Details}.}
 }
 \value{
 A \code{cj_mimosa} list with \code{fits} (named list of \code{cj_mimosa_fit}), \code{scores} (one
 row per donor and fit: \code{ns}, \code{nu}, \code{Ns}, \code{Nu}, \code{mimosa_p_response}, \code{mimosa_fdr},
 \code{mimosa_response}, \code{control_source}), \code{groups} (one row per fit with its status) and
-\code{excluded} (donors left out, with the reason). \code{control_source} is \code{"paired"} for a donor's
-own control and \code{"borrowed"} for a pooled one. \code{excluded$reason} is \code{"no control sample"}
-under \code{"drop"} and \code{"no control to borrow"} under \code{"borrow"} (no pool: the donor's group is
-unknown, has no control, or its controls total 0 cells).
+\code{excluded} (donors left out, with the reason). \code{control_source} is \code{"paired"}.
+\code{excluded$reason} is \code{"no control sample"}.
 }
 \description{
-The two-sample MIMOSA of Finak et al. (2014), written from the paper (ADR 0005,
-\code{docs/adr/0005-mimosa2-borrow-and-single-visit.md}) and sharing no code with the
-upstream package. For designs without a baseline: each donor has one stimulated and
-one control sample at one visit, and the model asks whether the stimulated proportion
-is above the control proportion. Use \code{\link[=cj_mimosa2]{cj_mimosa2()}} when a baseline visit exists.
+A MIMOSA-like two-sample beta-binomial mixture model inspired by Finak et al.
+(2014), written from the paper (ADR 0005,
+\code{docs/adr/0005-mimosa2-borrow-and-single-visit.md}) and sharing no code with
+the upstream package. It has \strong{not} been validated for parity against the
+Bioconductor \code{MIMOSA} package. For designs without a baseline: each donor has
+one stimulated and one control sample at one visit, and the model asks
+whether the stimulated proportion is above the control proportion. Use
+\code{\link[=cj_mimosa2]{cj_mimosa2()}} when a baseline visit exists.
 }
 \details{
 \strong{The model.} Two components. A responder has its stimulated sample at a higher
@@ -61,11 +58,10 @@ parent population), so q-values are not comparable across fits.
 
 \strong{Subset.} As in \code{\link[=cj_mimosa2]{cj_mimosa2()}}: \code{positive = "any"} or one marker.
 
-\strong{Missing controls.} \code{missing_control = "drop"} (default) leaves a donor without a
-control sample out and lists it in \code{excluded}. \code{"borrow"} with \code{borrow_by} replaces the
-control by the pooled counts of the other controls of the same parent population at
-that visit that share the donor's \code{borrow_by} values, with the pooled total (see the
-\emph{Borrowed controls} paragraph of \code{\link[=cj_mimosa2]{cj_mimosa2()}}). Its calibration is pending.
+\strong{Missing controls.} \code{missing_control = "drop"} (only mode in v1.0.0) leaves
+a donor without a control sample out and lists it in \code{excluded}. Control
+borrowing (\code{"borrow"}) was withheld from v1.0.0 after failing dev calibration
+(ADR 0005).
 }
 \references{
 Finak G et al. (2014). Mixture models for single-cell assays with

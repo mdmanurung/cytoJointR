@@ -27,15 +27,17 @@ pattern_labels <- function(bits) {
 
 # Pair each stimulated sample with its donor x visit x parent-population control.
 # contrast_id is donor_visit_population_stimulation, e.g. "D1_v1_CD4_CMV"; a
-# stimulated sample without a control gets control_sample_id NA.
+# stimulated sample without a valid (N > 0) control gets control_sample_id NA.
 derive_contrasts <- function(samples) {
   cell_key <- function(i) paste(samples$donor_id[i], samples$visit[i], samples$parent_population[i], sep = "\r")
-  ctrl <- which(samples$condition == CONTROL_CONDITION)
+  ctrl_all <- which(samples$condition == CONTROL_CONDITION)
   stim <- which(samples$condition != CONTROL_CONDITION)
-  if (anyDuplicated(cell_key(ctrl)))
+  if (anyDuplicated(cell_key(ctrl_all)))
     stop("more than one control sample in donor x visit x parent population: ",
-         paste(samples$sample_id[ctrl][cell_key(ctrl) %in% cell_key(ctrl)[duplicated(cell_key(ctrl))]],
-               collapse = ", "), "; v0.1 has no replicate pooling policy", call. = FALSE)
+         paste(samples$sample_id[ctrl_all][cell_key(ctrl_all) %in% cell_key(ctrl_all)[duplicated(cell_key(ctrl_all))]],
+               collapse = ", "), "; duplicate control wells are not pooled automatically", call. = FALSE)
+  # Zero-event controls (N == 0) cannot serve as valid controls; treat as missing (D2).
+  ctrl <- ctrl_all[samples$N[ctrl_all] > 0]
   contrasts <- data.frame(
     contrast_id = paste(samples$donor_id[stim], samples$visit[stim], samples$parent_population[stim],
                         samples$condition[stim], sep = "_"),

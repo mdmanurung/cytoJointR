@@ -1,6 +1,6 @@
 # 0005. Borrowed controls for MIMOSA2, and a single-visit MIMOSA
 
-Date: 2026-11-13. Status: accepted (choices C1 to C7 approved by the user, 2026-11-13); calibration pending.
+Date: 2026-11-13. Status: stop rule fired on dev calibration (2026-11-13); `missing_control = "borrow"` withheld from v1.0.0 (user decision D8, 2026-12-26). `cj_mimosa()` ships in `"drop"` mode only, described as MIMOSA-like (user decision D9, 2026-12-26).
 
 ## Context
 
@@ -72,10 +72,19 @@ Missing control: `"drop"` or `"borrow"` with the pool rule above. `control_sourc
 borrow"` under `"borrow"`. A donor has no pool when its `borrow_by` value is NA, when its group has no
 control, or when the group's controls total 0 cells; controls with an NA `borrow_by` value feed no pool.
 
-## Calibration (decided, pending)
+## Calibration (dev stop rule fired; withheld from v1.0.0)
 
 Bar, fixed before any run and inherited from the marginal mode (C7): false-positive rate of rows with a
 borrowed control at q < 0.01 at most that of paired rows + 0.05. TPR loss is reported, not bounded.
 Dev seeds 1 to 10; held-out seeds 11 to 30, run once after the code and bar are frozen. Grid: the 24 marginal
 cells plus cells for between-donor control SD, group size and the share of donors missing both controls (C6).
 If more than 3 of the new cells fail the bar, stop and ask before changing C2.
+
+**Dev result (2026-11-13, `runs/2026-11-13_*-dev/cells.tsv`):**
+- `cj_mimosa2(missing_control = "borrow")`: **16 of 34 cells failed** the FPR bar (5 of the 10 new cells;
+  largest FPR excess `+0.152`). Stop rule fired (>3 new cells failed).
+- `cj_mimosa(missing_control = "borrow")`: **41 of 48 cells failed** the FPR bar (mean excess `+0.127`,
+  largest excess `+0.288`).
+- **Decision (2026-12-26, D8/D9):** Held-out seeds 11 to 30 were not run. `missing_control = "borrow"`
+  is withheld from v1.0.0; `cj_mimosa2()` keeps `"drop"` and `"marginal"`, and `cj_mimosa()` keeps
+  `"drop"` only and is documented as MIMOSA-like (not validated for parity against Bioconductor `MIMOSA`).

@@ -218,14 +218,21 @@ cj_compass_report <- function(x, markers = NULL, samples = NULL, gate = NULL, tr
   stopifnot("report rows match contrasts" = identical(out$contrast_id, keys$contrast_id))
   rownames(out) <- NULL
 
-  out$compass_call <- out$compass_response_degree1 > response_threshold
+  out$compass_call_response <- out$compass_response_degree1 > response_threshold
+  out$compass_call_max_gamma <- if ("compass_max_gamma" %in% names(out)) {
+    out$compass_max_gamma > response_threshold
+  } else {
+    out$compass_call_response
+  }
+  # Decision D7: max mean gamma > threshold drives concordance (distinct from compass_call_response).
+  out$compass_call <- out$compass_call_max_gamma
   out$magnitude_model <- used_model
   out$magnitude_positive <- out$rms_lower > magnitude_floor
   out$concordance <- factor(
-    ifelse(is.na(out$compass_call) | is.na(out$magnitude_positive), "not_assessed",
-      ifelse(out$compass_call & out$magnitude_positive, "response_with_magnitude",
-        ifelse(!out$compass_call & !out$magnitude_positive, "no_response_no_magnitude",
-          ifelse(out$compass_call, "response_without_magnitude", "magnitude_without_response")))),
+    ifelse(is.na(out$compass_call_max_gamma) | is.na(out$magnitude_positive), "not_assessed",
+      ifelse(out$compass_call_max_gamma & out$magnitude_positive, "response_with_magnitude",
+        ifelse(!out$compass_call_max_gamma & !out$magnitude_positive, "no_response_no_magnitude",
+          ifelse(out$compass_call_max_gamma, "response_without_magnitude", "magnitude_without_response")))),
     levels = CONCORDANCE_LEVELS)
   out$discordant <- ifelse(out$concordance == "not_assessed", NA,
                            out$concordance %in% c("response_without_magnitude",

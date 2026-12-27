@@ -1,12 +1,11 @@
 # cytoJointR 0.0.0.9000
 
-* `cj_mimosa2(missing_control = "borrow", borrow_by = )` keeps donors with one or both controls
-  missing: a missing control is replaced by the pooled counts and pooled total of the other controls
-  of the same parent population and visit that share the donor's `borrow_by` values (for example a
-  study arm). `control_source` reads `"borrowed: u1"`, `"borrowed: u0"` or `"borrowed: u1, u0"`.
-  New `cj_mimosa()` is the single-visit version (one stimulated and one control sample per donor, no
-  baseline), written from the MIMOSA paper (ADR 0005). Calibration of both is pending; do not rely on
-  their false-positive rates yet.
+* New `cj_mimosa()` is a MIMOSA-like single-visit model (one stimulated and one control sample per
+  donor, no baseline), inspired by Finak et al. (2014, ADR 0005) and not validated for parity
+  against Bioconductor `MIMOSA`. It ships with `missing_control = "drop"` only. Control borrowing
+  (`missing_control = "borrow"`) for `cj_mimosa()` and `cj_mimosa2()` was withheld from v1.0.0 after
+  tripping ADR 0005's dev calibration stop rule (16/34 cells failed in `cj_mimosa2`, max FPR excess
+  +0.152; 41/48 failed in `cj_mimosa`, max +0.288).
 
 * `cj_read_fcs()` reads pre-gated FCS files (one per sample) into the `cells` table, applying
   each file's spillover matrix (`compensate = TRUE`); markers are chosen by channel name or

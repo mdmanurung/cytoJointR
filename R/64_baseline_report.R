@@ -45,9 +45,8 @@ BASELINE_AGREEMENT_LEVELS <- c("both", "pre_existing", "compass_only", "mimosa2_
 #' @return A data frame: the keys, `baseline_visit`, `compass_FS_baseline`,
 #'   `compass_PFS_baseline`, `compass_response_baseline`,
 #'   `compass_call_baseline`, the same four with `_followup`, MIMOSA2's
-#'   `delta`, `mimosa2_p_response`, `mimosa2_fdr`, `mimosa2_response`, `control_source` (`"paired"`, `"marginal: ..."` or `"borrowed: ..."`;
-#'   `NA` for a donor MIMOSA2 left out), and `agreement` (a factor with the levels above). A call
-#'   on a borrowed control has pending calibration (see [cj_mimosa2()]).
+#'   `delta`, `mimosa2_p_response`, `mimosa2_fdr`, `mimosa2_response`, `control_source` (`"paired"` or `"marginal: ..."`;
+#'   `NA` for a donor MIMOSA2 left out), and `agreement` (a factor with the levels above).
 #' @export
 cj_baseline_report <- function(x, compass = NULL, mimosa2 = NULL, response_threshold = 0.5,
                                compass_args = list(), mimosa2_args = list()) {
@@ -64,9 +63,19 @@ cj_baseline_report <- function(x, compass = NULL, mimosa2 = NULL, response_thres
   if (anyDuplicated(comp[c(keys, "visit")]))
     stop("compass$scores has more than one row per donor, stimulation, parent population and visit", call. = FALSE)
   pick <- function(visit_col, suffix) {
-    out <- comp[c(keys, "visit", "compass_FS", "compass_PFS", "compass_response_degree1")]
+    base_cols <- c("compass_FS", "compass_PFS", "compass_response_degree1")
+    out <- comp[c(keys, "visit", base_cols)]
     names(out) <- c(keys, visit_col, paste0(c("compass_FS", "compass_PFS", "compass_response"), suffix))
-    out[[paste0("compass_call", suffix)]] <- out[[paste0("compass_response", suffix)]] > response_threshold
+    out[[paste0("compass_max_gamma", suffix)]] <- if ("compass_max_gamma" %in% names(comp)) comp$compass_max_gamma else NA_real_
+    out[[paste0("compass_control_source", suffix)]] <- if ("control_source" %in% names(comp)) comp$control_source else NA_character_
+    out[[paste0("compass_call_response", suffix)]] <- out[[paste0("compass_response", suffix)]] > response_threshold
+    out[[paste0("compass_call_max_gamma", suffix)]] <- if ("compass_max_gamma" %in% names(comp)) {
+      out[[paste0("compass_max_gamma", suffix)]] > response_threshold
+    } else {
+      out[[paste0("compass_call_response", suffix)]]
+    }
+    # Decision D7: max mean gamma > threshold drives agreement (distinct from compass_call_response).
+    out[[paste0("compass_call", suffix)]] <- out[[paste0("compass_call_max_gamma", suffix)]]
     out
   }
 
@@ -90,7 +99,7 @@ cj_baseline_report <- function(x, compass = NULL, mimosa2 = NULL, response_thres
   }
   stopifnot("one report row per follow-up contrast" = nrow(out) == nrow(rows))
 
-  cf <- out$compass_call_followup; cb <- out$compass_call_baseline; mr <- out$mimosa2_response
+  cf <- out$compass_call_max_gamma_followup; cb <- out$compass_call_max_gamma_baseline; mr <- out$mimosa2_response
   out$agreement <- factor(
     ifelse(is.na(cf) | is.na(mr), "not_assessed",
     ifelse(cf & mr, "both",
@@ -99,9 +108,10 @@ cj_baseline_report <- function(x, compass = NULL, mimosa2 = NULL, response_thres
     ifelse(is.na(cb), "not_assessed",
     ifelse(cb, "pre_existing", "compass_only")))))),
     levels = BASELINE_AGREEMENT_LEVELS)
+  comp_fields <- c("compass_FS", "compass_PFS", "compass_response", "compass_max_gamma",
+                   "compass_control_source", "compass_call_response", "compass_call_max_gamma", "compass_call")
   cols <- c(keys, "visit", "baseline_visit",
-            paste0(rep(c("compass_FS", "compass_PFS", "compass_response", "compass_call"), 2),
-                   rep(c("_baseline", "_followup"), each = 4)),
+            paste0(rep(comp_fields, 2), rep(c("_baseline", "_followup"), each = length(comp_fields))),
             "delta", "mimosa2_p_response", "mimosa2_fdr", "mimosa2_response", "control_source", "agreement")
   out <- out[order(out$stimulation, out$parent_population, out$visit, out$donor_id), cols]
   rownames(out) <- NULL

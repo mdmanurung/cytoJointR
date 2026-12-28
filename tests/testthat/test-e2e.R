@@ -115,3 +115,31 @@ test_that("E2E 3: harmonized API names and backwards-compatible aliases agree id
   res0 <- cytoJointR:::compass_resolve_controls(x0, "drop")
   expect_identical(nrow(res0$contrasts), 0L)
 })
+
+test_that("E2E 4: cj_poly_eb() and cj_mimosa2(positive = 'all') feed harmonized columns into baseline_report", {
+  sim <- cj_simulate_counts(n_donors = 12L, markers = c("IFNG", "TNF"),
+                            visits = c("pre", "post"), stimulations = "CMV",
+                            N = 2000L, seed = 11L)
+  x <- sim$data
+  pe <- cj_poly_eb(x, visit = "post")
+  expect_s3_class(pe, "cj_poly_eb")
+  expect_true(all(c("eb_FS", "eb_PFS", "eb_p_response", "eb_fdr", "eb_response",
+                    "mirror_pfs_z", "mirror_response") %in% names(pe$scores)))
+
+  mm_all <- cj_mimosa2(x, positive = "all", baseline_visit = "pre")
+  expect_s3_class(mm_all, "cj_mimosa2")
+  expect_true(all(c("mimosa2_FS", "mimosa2_PFS", "mimosa2_p_response",
+                    "mimosa2_fdr", "mimosa2_response") %in% names(mm_all$scores)))
+  expect_false(is.null(mm_all$subsets))
+
+  ct <- x$contrasts
+  fake_cp <- list(scores = data.frame(
+    contrast_id = ct$contrast_id, donor_id = ct$donor_id, stimulation = ct$stimulation,
+    visit = ct$visit, parent_population = ct$parent_population,
+    compass_FS = 0.2, compass_PFS = 0.1, compass_response_degree1 = 0.2,
+    compass_max_gamma = ifelse(ct$visit == "post", 0.9, 0.1), control_source = "paired"
+  ))
+  br <- cj_baseline_report(x, compass = fake_cp, mimosa2 = mm_all)
+  expect_identical(nrow(br), 12L)
+  expect_true(all(c("mimosa2_p_response", "mimosa2_fdr", "mimosa2_response", "agreement") %in% names(br)))
+})

@@ -11,13 +11,17 @@ cj_mimosa2(
   fdr = 0.01,
   tol = 1e-05,
   maxit = 100L,
-  missing_control = c("drop", "marginal")
+  missing_control = c("drop", "marginal"),
+  min_pos_cells = 5L
 )
 }
 \arguments{
 \item{x}{A \code{cj_data} (or a \code{cj_fit}, whose data is used).}
 
-\item{positive}{\code{"any"} (default) or one marker name; see \emph{Details}.}
+\item{positive}{\code{"any"} (default; any marker positive), \code{"all"} (multi-subset
+polyfunctional mode fitting every non-null Boolean pattern and computing
+baseline-adjusted \code{mimosa2_FS} / \code{mimosa2_PFS}), or one marker name; see
+\emph{Details}.}
 
 \item{baseline_visit}{The baseline visit. Defaults to the first level of
 \code{samples$visit}. Every other visit is a follow-up and gets its own fits.}
@@ -29,6 +33,10 @@ usual MIMOSA2 default.}
 less than \code{tol} (relative), or after \code{maxit} iterations.}
 
 \item{missing_control}{\code{"drop"} (default) or \code{"marginal"}; see \emph{Details}.}
+
+\item{min_pos_cells}{For \code{positive = "all"}, minimum total positive cells
+across the four samples of all donors required to fit a Boolean pattern
+(default \code{5L}).}
 }
 \value{
 A \code{cj_mimosa2} list with \code{fits} (named list of \code{cj_mimosa2_fit}:

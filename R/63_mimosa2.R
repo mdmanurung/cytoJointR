@@ -257,7 +257,13 @@ print.cj_mimosa2_fit <- function(x, ...) {
 #' responder probabilities are not finite.
 #'
 #' @param x A `cj_data` (or a `cj_fit`, whose data is used).
-#' @param positive `"any"` (default) or one marker name; see *Details*.
+#' @param positive `"any"` (default; any marker positive), `"all"` (multi-subset
+#'   polyfunctional mode fitting every non-null Boolean pattern and computing
+#'   baseline-adjusted `mimosa2_FS` / `mimosa2_PFS`), or one marker name; see
+#'   *Details*.
+#' @param min_pos_cells For `positive = "all"`, minimum total positive cells
+#'   across the four samples of all donors required to fit a Boolean pattern
+#'   (default `5L`).
 #' @param baseline_visit The baseline visit. Defaults to the first level of
 #'   `samples$visit`. Every other visit is a follow-up and gets its own fits.
 #' @param fdr Threshold for `mimosa2_response`, on `mimosa2_fdr`. 0.01 is the
@@ -293,12 +299,12 @@ print.cj_mimosa2_fit <- function(x, ...) {
 #' mm$scores
 #' }
 cj_mimosa2 <- function(x, positive = "any", baseline_visit = NULL, fdr = 0.01, tol = 1e-5, maxit = 100L,
-                       missing_control = c("drop", "marginal")) {
+                       missing_control = c("drop", "marginal"), min_pos_cells = 5L) {
   missing_control <- match.arg(missing_control)
   if (inherits(x, "cj_fit")) x <- x$data
   if (!inherits(x, "cj_data")) stop("x must be a cj_data or cj_fit", call. = FALSE)
-  if (!(length(positive) == 1L && positive %in% c("any", x$markers)))
-    stop("positive must be \"any\" or one of the markers: ", paste(x$markers, collapse = ", "), call. = FALSE)
+  if (!(length(positive) == 1L && positive %in% c("any", "all", x$markers)))
+    stop("positive must be \"any\", \"all\", or one of the markers: ", paste(x$markers, collapse = ", "), call. = FALSE)
   visits <- levels(x$samples$visit)
   if (is.null(baseline_visit)) baseline_visit <- visits[1]
   if (!(length(baseline_visit) == 1L && baseline_visit %in% visits))
@@ -310,15 +316,25 @@ cj_mimosa2 <- function(x, positive = "any", baseline_visit = NULL, fdr = 0.01, t
     message("missing_control = \"marginal\": donors with one missing control lose power ",
             "(TPR 0.06 to 0.32 lower in simulation); their false-positive rate matched paired donors")
 
-  # Positive cells of every sample: all but the all-negative pattern, or one marker's patterns.
-  cols <- if (positive == "any") rowSums(x$bits) > 0 else x$bits[, positive] == 1L
-  pos <- rowSums(x$counts[, cols, drop = FALSE])
+  multi_subset <- identical(positive, "all")
+  J <- ncol(x$bits)
+  deg <- rowSums(x$bits)
+  pos_idx <- which(deg >= 1L)
+  d_pos <- deg[pos_idx]
+  w_pfs <- poly_pfs_weights(d_pos, J)
+  pat_names <- colnames(x$counts)[pos_idx]
+
+  # Positive cells of every sample (single-subset modes): all positive or one marker.
+  if (!multi_subset) {
+    cols <- if (positive == "any") deg > 0 else x$bits[, positive] == 1L
+    pos <- rowSums(x$counts[, cols, drop = FALSE])
+  }
   ct <- x$contrasts
   ct$visit <- as.character(ct$visit)
   base <- ct[ct$visit == baseline_visit, ]
   key <- function(d) paste(d$donor_id, d$stimulation, d$parent_population, sep = " | ")
 
-  fits <- list(); groups <- list(); tidy <- list(); excluded <- list()
+  fits <- list(); groups <- list(); tidy <- list(); subsets_list <- list(); excluded <- list()
   for (v in followups) {
     fu <- ct[ct$visit == v, ]
     for (g in unique(paste(fu$stimulation, fu$parent_population, sep = " | "))) {
@@ -354,9 +370,56 @@ cj_mimosa2 <- function(x, positive = "any", baseline_visit = NULL, fdr = 0.01, t
       Ntot <- vapply(ids, function(i) as.numeric(x$samples$N[match(i, x$samples$sample_id)]),
                      numeric(nrow(cf)))
       Ntot <- matrix(Ntot, nrow = nrow(cf), dimnames = list(cf$donor_id, names(ids)))
+      Ntot[is.na(Ntot)] <- 0
+
+      if (multi_subset) {
+        K_pos <- length(pos_idx)
+        gamma_mat <- matrix(0, nrow = nrow(cf), ncol = K_pos, dimnames = list(cf$donor_id, pat_names))
+        q_sub_mat <- matrix(1, nrow = nrow(cf), ncol = K_pos, dimnames = dimnames(gamma_mat))
+        sub_fits <- list()
+        for (j in seq_len(K_pos)) {
+          k <- pos_idx[j]
+          n_k <- vapply(ids, function(i) unname(x$counts[i, k]), numeric(nrow(cf)))
+          n_k <- matrix(n_k, nrow = nrow(cf), dimnames = list(cf$donor_id, names(ids)))
+          n_k[is.na(n_k)] <- 0
+          if (sum(n_k) < min_pos_cells) next
+          f_k <- tryCatch(mimosa2_fit(n_k, Ntot, tol = tol, maxit = maxit), error = function(e) NULL)
+          if (!is.null(f_k) && all(is.finite(f_k$p_response))) {
+            gamma_mat[, j] <- f_k$p_response
+            q_sub_mat[, j] <- f_k$q
+            sub_fits[[pat_names[j]]] <- f_k
+          }
+        }
+        q_glob_mat <- matrix(mimosa2_qvalue(as.vector(gamma_mat)), nrow = nrow(cf), ncol = K_pos,
+                             dimnames = dimnames(gamma_mat))
+        m2_fs <- unname(rowSums(gamma_mat) / (2^J - 1))
+        m2_pfs <- as.numeric(gamma_mat %*% w_pfs)
+        p_max <- unname(apply(gamma_mat, 1L, max))
+        q_min <- unname(apply(q_glob_mat, 1L, min))
+        groups[[gid]] <- cbind(grp, status = if (length(sub_fits)) "fitted" else "no estimate")
+        fits[[gid]] <- sub_fits
+        tidy[[gid]] <- data.frame(
+          donor_id = cf$donor_id, stimulation = cf$stimulation, parent_population = cf$parent_population,
+          visit = v, baseline_visit = baseline_visit, positive = positive,
+          delta = NA_real_, mimosa2_FS = m2_fs, mimosa2_PFS = m2_pfs,
+          mimosa2_p_response = p_max, mimosa2_fdr = q_min,
+          mimosa2_response = q_min < fdr, control_source = control_source, row.names = NULL)
+        subsets_list[[gid]] <- data.frame(
+          donor_id = rep(cf$donor_id, times = K_pos),
+          stimulation = rep(cf$stimulation, times = K_pos),
+          parent_population = rep(cf$parent_population, times = K_pos),
+          visit = rep(v, times = nrow(cf) * K_pos),
+          baseline_visit = rep(baseline_visit, times = nrow(cf) * K_pos),
+          pattern = rep(pat_names, each = nrow(cf)),
+          degree = rep(as.integer(d_pos), each = nrow(cf)),
+          gamma = as.vector(gamma_mat), q_subset = as.vector(q_sub_mat),
+          q_global = as.vector(q_glob_mat), row.names = NULL, stringsAsFactors = FALSE)
+        next
+      }
+
       n <- vapply(ids, function(i) unname(pos[i]), numeric(nrow(cf)))
       n <- matrix(n, nrow = nrow(cf), dimnames = list(cf$donor_id, names(ids)))
-      Ntot[is.na(Ntot)] <- 0; n[is.na(n)] <- 0
+      n[is.na(n)] <- 0
       fit <- tryCatch(mimosa2_fit(n, Ntot, tol = tol, maxit = maxit),
                       error = function(e) conditionMessage(e))
       if (is.character(fit)) {
@@ -388,8 +451,9 @@ cj_mimosa2 <- function(x, positive = "any", baseline_visit = NULL, fdr = 0.01, t
             if (marginal) "a stimulated sample and one control are needed"
             else "all four samples are needed",
             "); see $excluded")
-  structure(list(fits = fits, scores = bind(tidy, NULL), groups = bind(groups, NULL), excluded = excluded),
-            class = "cj_mimosa2")
+  out <- list(fits = fits, scores = bind(tidy, NULL), groups = bind(groups, NULL), excluded = excluded)
+  if (multi_subset) out$subsets <- bind(subsets_list, NULL)
+  structure(out, class = "cj_mimosa2")
 }
 
 #' @export

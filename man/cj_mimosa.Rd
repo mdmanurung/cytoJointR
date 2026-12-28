@@ -17,7 +17,10 @@ cj_mimosa(
 \arguments{
 \item{x}{A \code{cj_data} (or a \code{cj_fit}, whose data is used).}
 
-\item{positive}{\code{"any"} (default) or one marker name; see \emph{Details}.}
+\item{positive}{\code{"any"} (default; any marker positive), \code{"all"} (multi-subset
+polyfunctional mode fitting every non-null Boolean pattern and computing
+baseline-adjusted \code{mimosa2_FS} / \code{mimosa2_PFS}), or one marker name; see
+\emph{Details}.}
 
 \item{visit}{The visit to analyse. Required when the data have more than one visit.}
 

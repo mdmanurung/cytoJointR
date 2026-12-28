@@ -36,7 +36,7 @@ marker_map <- function(markers) {
 #' **The files must hold the parent population only** (for example CD4 T cells
 #' exported from FlowJo), because `cj_from_cells()` treats every event as a
 #' parent event. For ungated files, gate the parent first (for example with an
-#' openCyto template on a GatingSet) and use [cj_cells_from_gatingset()].
+#' openCyto template on a GatingSet) and use [cj_read_gatingset()].
 #'
 #' Values are compensated but not transformed; choose the transform in
 #' [cj_gate()] (for example `transform = "asinh", cofactor = "auto"`).
@@ -116,11 +116,11 @@ cj_read_fcs <- function(files, markers, sample_id = NULL, compensate = TRUE) {
 #' @examples
 #' \dontrun{
 #' gs <- flowWorkspace::load_gs(system.file("extdata", "gs_manual", package = "flowWorkspaceData"))
-#' cells <- cj_cells_from_gatingset(gs, "CD4", c(CD38 = "CD38 APC", HLADR = "HLA-DR V500"))
+#' cells <- cj_read_gatingset(gs, "CD4", c(CD38 = "CD38 APC", HLADR = "HLA-DR V500"))
 #' }
-cj_cells_from_gatingset <- function(gs, node, markers, inverse_transform = FALSE) {
+cj_read_gatingset <- function(gs, node, markers, inverse_transform = FALSE) {
   if (!requireNamespace("flowWorkspace", quietly = TRUE))
-    stop("cj_cells_from_gatingset() needs the flowWorkspace package", call. = FALSE)
+    stop("cj_read_gatingset() needs the flowWorkspace package", call. = FALSE)
   markers <- marker_map(markers)
   cs <- flowWorkspace::gs_pop_get_data(gs, node, inverse.transform = inverse_transform)
   ids <- flowWorkspace::sampleNames(gs)

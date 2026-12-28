@@ -31,7 +31,7 @@ report_global <- function(sc, which) {
 #' visit and parent population it joins:
 #'
 #' 1. COMPASS `compass_FS`, `compass_PFS`, the response probabilities and
-#'    `control_source` (from [cj_run_compass()]);
+#'    `control_source` (from [cj_call_compass()]);
 #' 2. cytoJointR RMS and CPS with credible intervals, and per-marker
 #'    magnitudes in `attr(, "markers")`;
 #' 3. when `x` is a cell data frame (so fluorescence is available), NICR and
@@ -69,11 +69,11 @@ report_global <- function(sc, which) {
 #' flags among non-responders 0.19 to 0.10, pooled Spearman -0.02), so it is off.
 #'
 #' `"c0"` is the plain conjugate model: an independent Dirichlet(`a0` + counts)
-#' per sample, no pooling. `"m1dm"` calls `cj_fit(model = "m1dm", level =
-#' "sample")`, which pools donors in Stan and needs CmdStan (14 to 24 seconds for
-#' 24 donors; arguments in `fit_args`, for example `level = "structured"`). A
-#' `cj_fit` given as `x` is used as it is for the magnitudes, and
-#' `magnitude_model` is ignored.
+#' per sample, no pooling. `"m1dm"` calls `cj_fit(method = "stan", model =
+#' "m1dm", draw_level = "sample")`, which pools donors in Stan and needs CmdStan
+#' (14 to 24 seconds for 24 donors; arguments in `fit_args`, for example
+#' `draw_level = "structured"`). A `cj_fit` given as `x` is used as it is for
+#' the magnitudes, and `magnitude_model` is ignored.
 #'
 #' In the benchmark simulations (24 donors, 10,000 parent cells, 3 or 4 markers,
 #' seeds 11 to 20, held out), Spearman with the true donor RMS, pooled over
@@ -96,10 +96,13 @@ report_global <- function(sc, which) {
 #' cover cell sampling within a sample only.
 #'
 #' @section Concordance:
-#' The COMPASS call is `compass_response_degree1 > response_threshold`
-#' (`compass_call`). The magnitude is positive when the lower end of the RMS
-#' interval exceeds `magnitude_floor` (`magnitude_positive`). `concordance` is
-#' one of:
+#' The COMPASS call driving concordance is `compass_call_max_gamma` (max mean
+#' gamma across non-null subsets > `response_threshold`, falling back to
+#' `compass_call_response` when `compass_max_gamma` is absent); `compass_call`
+#' is an alias for it, and `compass_call_response` (`compass_response_degree1 >
+#' response_threshold`) is kept in its own column. The magnitude is positive
+#' when the lower end of the RMS interval exceeds `magnitude_floor`
+#' (`magnitude_positive`). `concordance` is one of:
 #'
 #' * `"response_with_magnitude"`: call and positive magnitude;
 #' * `"no_response_no_magnitude"`: neither;
@@ -116,11 +119,11 @@ report_global <- function(sc, which) {
 #' different questions.
 #'
 #' @param x A `cj_data`, a `cj_fit`, or a cell data frame (then `samples` is
-#'   required, as in [cj_run_compass()]).
+#'   required, as in [cj_call_compass()]).
 #' @param markers,samples,gate,transform,control Used only when `x` is a cell
 #'   data frame; see [cj_from_cells()].
 #' @param magnitude_model `"c0eb"` (default, no Stan), `"c0"` (no Stan) or `"m1dm"`.
-#' @param missing_control Passed to [cj_run_compass()]. Rows borrowed from
+#' @param missing_control Passed to [cj_call_compass()]. Rows borrowed from
 #'   another control get COMPASS numbers but no magnitude (`"not_assessed"`).
 #' @param level Interval level for the magnitudes (and the NICR bootstrap).
 #' @param epsilon Named score thresholds for the `*_p_positive` columns, as in
@@ -139,35 +142,37 @@ report_global <- function(sc, which) {
 #' @param n_draws Posterior draws of C0 and C0-EB.
 #' @param seed Seed for C0, C0-EB and the bootstrap.
 #' @param fit_args List of further arguments to [cj_fit()] when
-#'   `magnitude_model = "m1dm"`, or to the C0-EB fit (`sd_min`, `pool_patterns`).
-#' @param compass Optional result of [cj_run_compass()] on the same data, to
+#'   `magnitude_model = "m1dm"` (e.g., `draw_level`, `chains`), or to the C0-EB
+#'   fit (`sd_min`, `pool_patterns`, `null_mass`).
+#' @param compass Optional result of [cj_call_compass()] on the same data, to
 #'   skip running COMPASS again.
-#' @param compass_args List of further arguments to [cj_run_compass()]
+#' @param compass_args List of further arguments to [cj_call_compass()]
 #'   (for example `iterations`, `replications`).
 #' @param gate_args List of extra arguments to [cj_gate()] for a cell data frame.
 #' @return A data frame of class `cj_compass_report`, one row per contrast:
 #'   the contrast keys; `compass_FS`, `compass_PFS`, `compass_response_degree1`,
-#'   `compass_response_degree2`, `control_source` and the other COMPASS columns;
+#'   `compass_response_degree2`, `compass_max_gamma`, `control_source` and the
+#'   other COMPASS columns; `compass_call_response`, `compass_call_max_gamma`,
 #'   `compass_call`; `rms`, `rms_lower`, `rms_upper`, `rms_p_positive`,
 #'   `rms_status` and the same for `cps`; `magnitude_model`;
 #'   `magnitude_positive`; `concordance`; `discordant`. Attributes: `markers`
 #'   (one row per contrast and marker: `marker_magnitude` with interval, and,
 #'   from cells, `nicr`, `poly_nicr` and their `_lo`/`_hi` bootstrap bounds),
-#'   `settings`, and `compass` (the [cj_run_compass()] table).
+#'   `settings`, and `compass` (the [cj_call_compass()] table).
 #' @export
 #' @examplesIf requireNamespace("COMPASS", quietly = TRUE)
 #' \donttest{
-#' sim <- cj_simulate_cells(donors = 6, cells_per_sample = 400, seed = 1)
+#' sim <- cj_simulate_cells(n_donors = 6, cells_per_sample = 400, seed = 1)
 #' samples <- unique(sim$cells[c("sample_id", "donor_id", "condition")])
 #' samples$visit <- factor("v1")
 #' samples$parent_population <- "CD4"
-#' rep <- cj_compass_report(sim$cells, c("IFNG", "TNF", "IL2"), samples,
+#' rep <- cj_report_compass(sim$cells, c("IFNG", "TNF", "IL2"), samples,
 #'                          transform = "none", control = "unstim",
 #'                          gate_args = list(method = "quantile"), n_boot = 20,
 #'                          compass_args = list(iterations = 200, replications = 2))
 #' rep[c("donor_id", "compass_response_degree1", "rms", "rms_lower", "rms_upper", "concordance")]
 #' }
-cj_compass_report <- function(x, markers = NULL, samples = NULL, gate = NULL, transform = NULL,
+cj_report_compass <- function(x, markers = NULL, samples = NULL, gate = NULL, transform = NULL,
                               control = "control", magnitude_model = c("c0eb", "c0", "m1dm"),
                               missing_control = c("drop", "donor", "population"),
                               level = 0.9, epsilon = REPORT_EPSILON,
@@ -190,9 +195,13 @@ cj_compass_report <- function(x, markers = NULL, samples = NULL, gate = NULL, tr
   if (from_cells && n_boot > 0) gate_args <- c(list(keep_events = TRUE), gate_args)
   d <- do.call(as_cj_data, c(list(x, markers, samples, gate, transform, control), gate_args))
   if (is.null(compass)) {
-    compass <- do.call(cj_run_compass, c(list(d, missing_control = missing_control), compass_args))
+    cc <- do.call(cj_call_compass, c(list(d, missing_control = missing_control), compass_args))
+    comp <- as.data.frame(cc$scores)
+  } else if (inherits(compass, "cj_compass")) {
+    comp <- as.data.frame(compass$scores)
+  } else {
+    comp <- as.data.frame(compass)
   }
-  comp <- as.data.frame(compass)
 
   # Magnitudes ----------------------------------------------------------------
   draws <- if (is_fit) {
@@ -200,13 +209,15 @@ cj_compass_report <- function(x, markers = NULL, samples = NULL, gate = NULL, tr
   } else if (magnitude_model == "c0") {
     cj_fit_dirichlet(d, a0 = a0, n_draws = n_draws, seed = seed)
   } else if (magnitude_model == "c0eb") {
-    do.call(cj_fit_dirichlet_eb, c(list(d, a0 = a0, n_draws = n_draws, seed = seed), fit_args))
+    do.call(cj_fit_dirichlet_eb,
+            c(list(x = d), utils::modifyList(list(a0 = a0, n_draws = n_draws, seed = seed), fit_args)))
   } else {
-    do.call(cj_fit, c(list(d, model = "m1dm", draw_level = "sample", seed = seed), fit_args))
+    do.call(cj_fit,
+            c(list(x = d), utils::modifyList(list(method = "stan", model = "m1dm", draw_level = "sample", seed = seed), fit_args)))
   }
   used_model <- if (is_fit) "cj_fit" else magnitude_model
   sc <- suppressMessages(cj_scores(draws, epsilon, level = level, ccs_gate = NULL))
-  mk <- cj_markers(draws, epsilon[["marker_magnitude"]], level = level)
+  mk <- cj_scores_markers(draws, epsilon[["marker_magnitude"]], level = level)
   mag <- report_global(sc, c("RMS", "CPS"))
 
   # Join to the COMPASS table, which keeps one row per contrast it ran -------
@@ -243,7 +254,7 @@ cj_compass_report <- function(x, markers = NULL, samples = NULL, gate = NULL, tr
                      marker_magnitude = mk$estimate, marker_magnitude_lower = mk$lower,
                      marker_magnitude_upper = mk$upper)
   if (!is.null(d$intensity)) {
-    fl <- suppressMessages(cj_fluorescence_scores(d, n_boot = n_boot, level = level, seed = seed))
+    fl <- suppressMessages(cj_scores_intensity(d, n_boot = n_boot, level = level, seed = seed))
     keep <- intersect(c("contrast_id", "marker", "nicr", "nicr_lo", "nicr_hi",
                         "poly_nicr", "poly_nicr_lo", "poly_nicr_hi"), names(fl))
     mtab <- merge(mtab, fl[keep], by = c("contrast_id", "marker"), all.x = TRUE, sort = FALSE)
@@ -274,9 +285,9 @@ print.cj_compass_report <- function(x, ...) {
 #' One row per contrast. The position is the cytoJointR magnitude with its
 #' credible interval; the point colour is the COMPASS response probability
 #' (the midpoint is the call threshold). Discordant rows (see
-#' [cj_compass_report()]) are drawn as triangles.
+#' [cj_report_compass()]) are drawn as triangles.
 #'
-#' @param report Output of [cj_compass_report()].
+#' @param report Output of [cj_report_compass()].
 #' @param score `"rms"` (default) or `"cps"`.
 #' @param order Order rows by `"magnitude"` (default), or keep the table order.
 #' @param max_rows Show at most this many contrasts (the largest magnitudes
@@ -292,9 +303,9 @@ print.cj_compass_report <- function(x, ...) {
 #'                   discordant = c(FALSE, FALSE, TRUE, TRUE, FALSE, FALSE))
 #' attr(rep, "settings") <- list(response_threshold = 0.5, level = 0.9,
 #'                               magnitude_model = "c0")
-#' cj_plot_compass_report(rep)
-cj_plot_compass_report <- function(report, score = c("rms", "cps"), order = c("magnitude", "table"),
-                                   max_rows = NULL) {
+#' cj_plot_report(rep)
+cj_plot_report <- function(report, score = c("rms", "cps"), order = c("magnitude", "table"),
+                           max_rows = NULL) {
   score <- match.arg(score)
   order <- match.arg(order)
   s <- attr(report, "settings")

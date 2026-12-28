@@ -34,12 +34,6 @@
 #' @param bits Matrix of binary marker patterns.
 #' @param tol Convergence tolerance for IPF.
 #' @param max_iter Maximum iterations for IPF.
-#' @param n_donors Number of donors in the synthetic experiment (alias: `donors`).
-#' @param cells_per_sample Acquired cells per observed donor-condition sample.
-#' @param regime Antigen-specific or polyclonal simulation regime.
-#' @param missing_control Fraction of deliberately missing control samples (alias: `missing_controls`).
-#' @param donors,missing_controls Deprecated aliases for `n_donors` and `missing_control`.
-#' @param seed Random seed.
 #' @param min_functional Deprecated compatibility argument, ignored with a
 #'   warning when supplied; inspect positivity denominators and support
 #'   diagnostics.
@@ -48,7 +42,7 @@
 #'   scores.
 #' @name cytoJointR-reference
 #' @aliases cytoJointR-reference
-#' @export
+#' @keywords internal
 cj_bits <- function(markers) {
   stopifnot(is.character(markers), length(markers) >= 1L,
             length(markers) <= 8L, !anyDuplicated(markers))
@@ -59,7 +53,7 @@ cj_bits <- function(markers) {
 }
 
 #' @rdname cytoJointR-reference
-#' @export
+#' @keywords internal
 cj_compress <- function(cells, markers, sample = "sample_id",
                         donor = "donor_id", condition = "condition",
                         positive = paste0(markers, "_pos"),

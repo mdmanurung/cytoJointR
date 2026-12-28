@@ -7,7 +7,7 @@
 cj_plot_forest(scores, score = c("RMS", "poly_absolute", "CPS", "CCS"))
 }
 \arguments{
-\item{scores}{Output of \code{\link[=cj_scores]{cj_scores()}} or \code{\link[=cj_markers]{cj_markers()}}.}
+\item{scores}{Output of \code{\link[=cj_scores]{cj_scores()}} or \code{\link[=cj_scores_markers]{cj_scores_markers()}}.}
 
 \item{score}{Scores to show.}
 }
@@ -20,7 +20,7 @@ credible intervals, dashed lines are \code{+-epsilon}. Contrasts that are unavai
 or exceed the failed-draw tolerance are not drawn and are counted in the caption.
 }
 \examples{
-d <- cj_example_draws(n_draw = 50)
+d <- cj_fit(cj_example(), method = "dirichlet", n_draws = 50, seed = 1)
 eps <- c(RMS = 0.005, poly_absolute = 0.005, poly_marginal = 0.005, CPS = 0.02,
          CCS = 0.005, breadth = 0.05, marker_magnitude = 0.005)
 cj_plot_forest(cj_scores(d, eps), score = c("RMS", "CCS"))

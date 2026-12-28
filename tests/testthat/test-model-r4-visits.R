@@ -17,7 +17,7 @@ test_that("the R and Stan log-likelihoods agree with visits and u_iv", {
 test_that("rung 4 recovers visit effects, interactions, donor scales and tau_u", {
   skip_if_no_stan()
   sim <- r4_sim()
-  fit <- cj_fit(sim$data, chains = 4, iter_warmup = 500, iter_sampling = 500, seed = 1)
+  fit <- cj_fit(sim$data, chains = 4, iter_warmup = 500, iter_sampling = 500, seed = 1, method = "stan")
   rec <- recovery(fit, sim)
   print(rec, digits = 3)
   print(fit)
@@ -31,7 +31,7 @@ test_that("donor_visit = FALSE is the ablation without u_iv", {
   skip_if_no_stan()
   sim <- r4_sim()
   fit <- cj_fit(sim$data, chains = 4, iter_warmup = 300, iter_sampling = 300, seed = 1,
-                donor_visit = FALSE)
+                donor_visit = FALSE, method = "stan")
   expect_false("tau_u" %in% fit$design$param_map$label)
   expect_false(fit$draws$meta$donor_visit)
   expect_true("log_lik" %in% fit$engine_fit$metadata()$stan_variables)

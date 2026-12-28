@@ -41,3 +41,4 @@ stimulation (\verb{stim_<m>}), visit (\verb{visit_<v>}) and visit by stimulation
 (\verb{visit_<v>:stim_<m>}). Visit-by-stimulation columns with no stimulated sample
 are dropped and listed in \verb{$dropped}. Donor loadings \code{W} are \verb{(1, stim indicators)}: basal \code{b_i} and induced \code{r_im}, shared across markers and visits.
 }
+\keyword{internal}

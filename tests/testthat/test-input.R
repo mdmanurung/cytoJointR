@@ -57,7 +57,7 @@ test_that("events, polyICSFlow and the pattern tabulator agree with counts", {
                       B = c(0, 2, 0, 2, 2, 2, 0, 0))
   samples <- data.frame(sample_id = c("c", "s"), donor_id = "D1", visit = factor("v1"),
                         parent_population = "CD4", condition = c("control", "X"))
-  x <- cj_from_events(cells, c("A", "B"), samples, thresholds = c(A = 1, B = 1))
+  x <- cytoJointR:::cj_from_events(cells, c("A", "B"), samples, thresholds = c(A = 1, B = 1))
   expect_equal(unname(x$counts["c", ]), c(1L, 1L, 1L, 1L))
   expect_equal(unname(x$counts["s", ]), c(1L, 1L, 0L, 2L))
   p <- data.frame(MarkerComb = factor(c("A-B-", "A+B+")), n = c(3L, 1L))

@@ -1,6 +1,6 @@
 # Single-visit MIMOSA (ADR 0005): positivity calls from one stimulated and one control sample per donor.
 # Written from the two-component model of Finak et al. (2014); no upstream code is used. Priors, the
-# one-sided rule and the q-value follow cj_mimosa2() (ADR 0004), so the two functions share helpers.
+# one-sided rule and the q-value follow cj_call_mimosa2() (ADR 0004), so the two functions share helpers.
 
 MIMOSA_SAMPLES <- c("s", "u")
 MIMOSA_LABELS <- c("R", "NR")
@@ -97,31 +97,32 @@ print.cj_mimosa_fit <- function(x, ...) {
 #' Bioconductor `MIMOSA` package. For designs without a baseline: each donor has
 #' one stimulated and one control sample at one visit, and the model asks
 #' whether the stimulated proportion is above the control proportion. Use
-#' [cj_mimosa2()] when a baseline visit exists.
+#' [cj_call_mimosa2()] when a baseline visit exists.
 #'
 #' @details
 #' **The model.** Two components. A responder has its stimulated sample at a higher
 #' proportion level than its control; a non-responder has both samples at the control
 #' level. Each level is a beta distribution with its own mean and precision, so a sample's
 #' positive count is beta-binomial. EM finds the posterior mode under the priors of
-#' [cj_mimosa2()] (a Gamma prior on each precision and a Normal penalty on the difference
+#' [cj_call_mimosa2()] (a Gamma prior on each precision and a Normal penalty on the difference
 #' of the two means). A donor whose stimulated proportion is not above its control
 #' proportion cannot be a responder (a hard zero, not the paper's constrained likelihood).
 #' `mimosa_fdr` is the q-value of Newton et al. (2004) within one fit (stimulation and
 #' parent population), so q-values are not comparable across fits.
 #'
-#' **Subset.** As in [cj_mimosa2()]: `positive = "any"` or one marker.
+#' **Subset.** As in [cj_call_mimosa2()]: `positive = "any"` or one marker.
 #'
 #' **Missing controls.** `missing_control = "drop"` (only mode in v1.0.0) leaves
 #' a donor without a control sample out and lists it in `excluded`. Control
 #' borrowing (`"borrow"`) was withheld from v1.0.0 after failing dev calibration
 #' (ADR 0005).
 #'
-#' @inheritParams cj_mimosa2
+#' @inheritParams cj_call_mimosa2
+#' @param positive `"any"` (default; any marker positive) or one marker name.
 #' @param visit The visit to analyse. Required when the data have more than one visit.
 #' @param fdr Threshold for `mimosa_response`, on `mimosa_fdr`.
 #' @param missing_control `"drop"` (only supported mode in v1.0.0); see *Details*.
-#' @return A `cj_mimosa` list with `fits` (named list of `cj_mimosa_fit`), `scores` (one
+#' @return A `cj_call_mimosa` list with `fits` (named list of `cj_mimosa_fit`), `scores` (one
 #'   row per donor and fit: `ns`, `nu`, `Ns`, `Nu`, `mimosa_p_response`, `mimosa_fdr`,
 #'   `mimosa_response`, `control_source`), `groups` (one row per fit with its status) and
 #'   `excluded` (donors left out, with the reason). `control_source` is `"paired"`.
@@ -132,8 +133,13 @@ print.cj_mimosa_fit <- function(x, ...) {
 #'   Newton MA et al. (2004). Detecting differential gene expression with a
 #'   semiparametric hierarchical mixture method. *Biostatistics* 5(2):155-176.
 #' @export
-cj_mimosa <- function(x, positive = "any", visit = NULL, fdr = 0.01, tol = 1e-5, maxit = 100L,
-                      missing_control = "drop") {
+#' @examples
+#' sim <- cj_simulate_counts(n_donors = 12, markers = c("IFNG", "TNF"),
+#'                           visits = "v1", stimulations = "CMV", seed = 1)
+#' mm <- cj_call_mimosa(sim$data)
+#' head(mm$scores)
+cj_call_mimosa <- function(x, positive = "any", visit = NULL, fdr = 0.01, tol = 1e-5, maxit = 100L,
+                           missing_control = "drop") {
   missing_control <- match.arg(missing_control, choices = "drop")
   if (inherits(x, "cj_fit")) x <- x$data
   if (!inherits(x, "cj_data")) stop("x must be a cj_data or cj_fit", call. = FALSE)
@@ -193,12 +199,12 @@ cj_mimosa <- function(x, positive = "any", visit = NULL, fdr = 0.01, tol = 1e-5,
   if (nrow(excluded))
     message(nrow(excluded), " donor-fit(s) left out of MIMOSA (a control sample is needed); see $excluded")
   structure(list(fits = fits, scores = bind(tidy, NULL), groups = bind(groups, NULL), excluded = excluded),
-            class = "cj_mimosa")
+            class = "cj_call_mimosa")
 }
 
 #' @export
-print.cj_mimosa <- function(x, ...) {
-  cat("cj_mimosa:", length(x$fits), "fit(s),", NROW(x$scores), "donor row(s),",
+print.cj_call_mimosa <- function(x, ...) {
+  cat("cj_call_mimosa:", length(x$fits), "fit(s),", NROW(x$scores), "donor row(s),",
       sum(x$scores$mimosa_response, na.rm = TRUE), "responder call(s);", nrow(x$excluded), "left out\n")
   invisible(x)
 }

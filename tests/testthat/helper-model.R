@@ -62,7 +62,7 @@ loglik_r_vs_stan <- function(sim, seed = 1, centered = FALSE) {
   p <- cytoJointR:::m1_softmax(cytoJointR:::m1_eta(d, par))
   ll_r <- vapply(seq_len(nrow(p)), \(s) {
     y <- sim$data$counts[s, ]
-    if (!d$overdispersed) return(cj_log_multinomial(y, p[s, ]))
+    if (!d$overdispersed) return(cytoJointR:::cj_log_multinomial(y, p[s, ]))
     a <- p[s, ] / par$inv_phi   # Dirichlet-multinomial
     lgamma(sum(a)) + lgamma(sum(y) + 1) - lgamma(sum(y) + sum(a)) +
       sum(lgamma(y + a) - lgamma(a) - lgamma(y + 1))

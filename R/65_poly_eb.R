@@ -28,8 +28,8 @@ mirror_null_call <- function(s, alpha = 0.10) {
 #' (`mimosa_fit()`, pure MIT R, no MCMC) independently to each non-null Boolean
 #' marker pattern within every `stimulation x parent_population x visit` group,
 #' then aggregates per-subset posterior response probabilities into
-#' COMPASS-scale functionality (`eb_FS`) and polyfunctionality (`eb_PFS`) scores
-#' alongside a mirrored-negative empirical-null call (`mirror_response`).
+#' COMPASS-scale functionality (`poly_FS`) and polyfunctionality (`poly_PFS`)
+#' scores alongside a mirrored-negative empirical-null call (`mirror_response`).
 #'
 #' @details
 #' For each non-null pattern \eqn{k} with degree \eqn{d_k \ge 1} and at least
@@ -37,12 +37,12 @@ mirror_null_call <- function(s, alpha = 0.10) {
 #' two-component Beta-Binomial EM estimates per-donor posterior response
 #' probability \eqn{\hat{\gamma}_{ik}}. Patterns below `min_pos_cells` contribute
 #' 0. Donor-level summaries are:
-#' - `eb_FS`: \eqn{\sum_k \hat{\gamma}_{ik} / (2^J - 1)}.
-#' - `eb_PFS`: \eqn{\sum_k \hat{\gamma}_{ik} w_k} with degree weights
+#' - `poly_FS`: \eqn{\sum_k \hat{\gamma}_{ik} / (2^J - 1)}.
+#' - `poly_PFS`: \eqn{\sum_k \hat{\gamma}_{ik} w_k} with degree weights
 #'   \eqn{w_k = (d_k / \binom{J}{d_k}) / J \cdot 2 / (J + 1)}.
-#' - `eb_p_response`: \eqn{\max_k \hat{\gamma}_{ik}}.
-#' - `eb_fdr`: minimum global Newton q-value across all donor-by-subset pairs
-#'   in the group; `eb_response` is `eb_fdr < fdr`.
+#' - `poly_p_response`: \eqn{\max_k \hat{\gamma}_{ik}}.
+#' - `poly_fdr`: minimum global Newton q-value across all donor-by-subset pairs
+#'   in the group; `poly_response` is `poly_fdr < fdr`.
 #' - `mirror_pfs_z`: unclipped signed degree-weighted binomial z-score
 #'   \eqn{\sum_k z_{ik} w_k}; `mirror_response` calibrates a data-driven
 #'   threshold \eqn{\tau} by mirroring the negative tail
@@ -52,15 +52,15 @@ mirror_null_call <- function(s, alpha = 0.10) {
 #' @param x A `cj_data` (or a `cj_fit`, whose data is used).
 #' @param visit Optional visit level(s) to analyse; `NULL` (default) runs all
 #'   visits present in `x$contrasts`.
-#' @param fdr Global Newton q-value threshold for `eb_response` (default `0.01`).
+#' @param fdr Global Newton q-value threshold for `poly_response` (default `0.01`).
 #' @param mirror_fdr Target empirical FDP for `mirror_response` (default `0.10`).
 #' @param min_pos_cells Minimum total positive cells (stimulated + control across
 #'   donors) required to fit a Boolean pattern (default `5L`).
 #' @param tol,maxit EM stopping rule passed to the per-subset Beta-Binomial EM.
-#' @return A `cj_poly_eb` list with:
-#'   - `scores`: one row per donor and group (`eb_FS`, `eb_PFS`, `eb_p_response`,
-#'     `eb_fdr`, `eb_response`, `mirror_pfs_z`, `mirror_tau`, `mirror_response`,
-#'     `control_source`).
+#' @return A `cj_call_poly` list with:
+#'   - `scores`: one row per donor and group (`poly_FS`, `poly_PFS`,
+#'     `poly_p_response`, `poly_fdr`, `poly_response`, `mirror_pfs_z`,
+#'     `mirror_tau`, `mirror_response`, `control_source`).
 #'   - `subsets`: long per-donor, per-pattern table (`pattern`, `degree`, `ns`,
 #'     `nu`, `Ns`, `Nu`, `gamma`, `q_subset`, `q_global`, `signed_z`).
 #'   - `groups`: one row per group with fit counts and runtime.
@@ -69,10 +69,10 @@ mirror_null_call <- function(s, alpha = 0.10) {
 #' @examples
 #' sim <- cj_simulate_counts(n_donors = 12, markers = c("IFNG", "TNF", "IL2"),
 #'                           visits = "v1", N = 2000, seed = 1)
-#' pe <- cj_poly_eb(sim$data)
+#' pe <- cj_call_poly(sim$data)
 #' head(pe$scores)
-cj_poly_eb <- function(x, visit = NULL, fdr = 0.01, mirror_fdr = 0.10,
-                       min_pos_cells = 5L, tol = 1e-5, maxit = 100L) {
+cj_call_poly <- function(x, visit = NULL, fdr = 0.01, mirror_fdr = 0.10,
+                         min_pos_cells = 5L, tol = 1e-5, maxit = 100L) {
   if (inherits(x, "cj_fit")) x <- x$data
   if (!inherits(x, "cj_data")) stop("x must be a cj_data or cj_fit", call. = FALSE)
   visits <- levels(x$samples$visit)
@@ -139,8 +139,8 @@ cj_poly_eb <- function(x, visit = NULL, fdr = 0.01, mirror_fdr = 0.10,
       ns_mat[, j] <- n_s
       nu_mat[, j] <- n_u
       p_hat <- (n_s + n_u + 0.5) / (N_s + N_u + 1)
-      se <- sqrt(p_hat * (1 - p_hat) * (1 / N_s + 1 / N_u))
-      z_mat[, j] <- (n_s / N_s - n_u / N_u) / pmax(se, 1e-12)
+      se <- sqrt(p_hat * (1 - p_hat) * (1 / pmax(N_s, 1) + 1 / pmax(N_u, 1)))
+      z_mat[, j] <- ifelse(N_s > 0 & N_u > 0, (n_s / pmax(N_s, 1) - n_u / pmax(N_u, 1)) / pmax(se, 1e-12), 0)
 
       if (sum(n_s) + sum(n_u) < min_pos_cells) next
       n_mat <- cbind(s = n_s, u = n_u)
@@ -155,19 +155,19 @@ cj_poly_eb <- function(x, visit = NULL, fdr = 0.01, mirror_fdr = 0.10,
 
     q_glob_mat <- matrix(mimosa2_qvalue(as.vector(gamma_mat)), nrow = n_don, ncol = K_pos,
                          dimnames = dimnames(gamma_mat))
-    eb_fs <- unname(rowSums(gamma_mat) / (2^J - 1))
-    eb_pfs <- as.numeric(gamma_mat %*% w_pfs)
-    eb_max_gamma <- unname(apply(gamma_mat, 1L, max))
-    eb_min_q <- unname(apply(q_glob_mat, 1L, min))
+    poly_fs <- unname(rowSums(gamma_mat) / (2^J - 1))
+    poly_pfs <- as.numeric(gamma_mat %*% w_pfs)
+    poly_max_gamma <- unname(apply(gamma_mat, 1L, max))
+    poly_min_q <- unname(apply(q_glob_mat, 1L, min))
     signed_pfs_z <- as.numeric(z_mat %*% w_pfs)
     mc <- mirror_null_call(signed_pfs_z, alpha = mirror_fdr)
 
     scores_list[[gid]] <- data.frame(
       contrast_id = cf$contrast_id, donor_id = cf$donor_id,
       stimulation = cf$stimulation, parent_population = cf$parent_population,
-      visit = cf$visit, eb_FS = eb_fs, eb_PFS = eb_pfs,
-      eb_p_response = eb_max_gamma, eb_fdr = eb_min_q,
-      eb_response = eb_min_q < fdr,
+      visit = cf$visit, poly_FS = poly_fs, poly_PFS = poly_pfs,
+      poly_p_response = poly_max_gamma, poly_fdr = poly_min_q,
+      poly_response = poly_min_q < fdr,
       mirror_pfs_z = signed_pfs_z, mirror_tau = mc$tau,
       mirror_response = mc$call, control_source = "paired",
       row.names = NULL, stringsAsFactors = FALSE
@@ -204,14 +204,14 @@ cj_poly_eb <- function(x, visit = NULL, fdr = 0.01, mirror_fdr = 0.10,
   structure(
     list(scores = bind(scores_list, NULL), subsets = bind(subsets_list, NULL),
          groups = bind(groups_list, NULL), excluded = excluded),
-    class = "cj_poly_eb"
+    class = "cj_call_poly"
   )
 }
 
 #' @export
-print.cj_poly_eb <- function(x, ...) {
-  cat("cj_poly_eb:", NROW(x$groups), "group(s),", NROW(x$scores), "donor row(s),",
-      sum(x$scores$eb_response, na.rm = TRUE), "EB responder(s),",
+print.cj_call_poly <- function(x, ...) {
+  cat("cj_call_poly:", NROW(x$groups), "group(s),", NROW(x$scores), "donor row(s),",
+      sum(x$scores$poly_response, na.rm = TRUE), "poly responder(s),",
       sum(x$scores$mirror_response, na.rm = TRUE), "mirror responder(s);",
       nrow(x$excluded), "left out\n")
   invisible(x)

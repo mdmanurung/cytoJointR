@@ -2,10 +2,11 @@
 % Please edit documentation in R/31_fit.R
 \name{cj_fit}
 \alias{cj_fit}
-\title{Fit the M1 count model}
+\title{Fit the count model (empirical-Bayes, Stan HMC, or conjugate Dirichlet)}
 \usage{
 cj_fit(
   x,
+  method = c("eb", "stan", "dirichlet"),
   model = c("m1dm", "m1"),
   chains = 4L,
   iter_warmup = 1000L,
@@ -16,92 +17,128 @@ cj_fit(
   donor_effects = TRUE,
   centered = FALSE,
   draw_level = c("sample", "structured"),
-  level = NULL,
+  n_draws = 4000L,
+  a0 = 0.5,
   ...
 )
 }
 \arguments{
 \item{x}{A \code{cj_data} object.}
 
-\item{model}{\code{"m1dm"} (Dirichlet-multinomial sample residual) or \code{"m1"} (exact
-multinomial; draws are identical to the version before \code{"m1dm"} existed).}
+\item{method}{Inference backend: \code{"eb"} (default, fast Stan-free empirical-Bayes
+Dirichlet model \code{c0eb}), \code{"stan"} (hierarchical HMC count model \code{m1dm} or
+\code{m1}; requires \code{cmdstanr}), or \code{"dirichlet"} (unpooled conjugate Dirichlet
+\code{c0}, Stan-free).}
 
-\item{chains, iter_warmup, iter_sampling, seed}{Passed to CmdStan.}
+\item{model}{For \code{method = "stan"}: \code{"m1dm"} (Dirichlet-multinomial sample
+residual) or \code{"m1"} (exact multinomial).}
 
-\item{priors}{Named list that overrides \code{\link[=cj_default_priors]{cj_default_priors()}}. The defaults are
-illustrative smoke-test values, not validated, except \code{inv_phi_sd}, which comes
-from a prior-predictive check (see \code{?cj_default_priors}).}
+\item{chains, iter_warmup, iter_sampling}{Passed to CmdStan (\code{method = "stan"}).}
 
-\item{donor_visit}{Include the donor-by-visit deviation \code{u_iv} (set \code{FALSE} for
-the ablation). Ignored, with a message, when the data hold one visit.}
+\item{seed}{Random seed used by all backends.}
 
-\item{donor_effects}{Include donor effects \verb{(b_i, r_im)}; \code{FALSE} gives a
-fixed-effects-only model.}
+\item{priors}{Named list that overrides \code{\link[=cj_default_priors]{cj_default_priors()}} (\code{method = "stan"}).
+See \code{?cj_default_priors}.}
 
-\item{centered}{Sample donor effects \verb{(b, r)} and \code{u} on their natural scale
-instead of the noncentered default. Both give the same posterior. With many
-cells per sample (data-dominated donors) the noncentered form needs very small
-steps; in a J = 3, 24-donor, 10 000-cell benchmark the centered form with a dense
-metric (set automatically) took about a quarter of the time. But the centered
-form funnels when any donor variance is near zero: in the 2026-11-02 pilot,
-null and dependence-only truths (no donor variation in the induced effect) gave
-R-hat up to 1.4 and bulk ESS below 30, and fitting \code{donor_visit = TRUE} to data
-without donor-by-visit variation gave R-hat 1.23. \code{FALSE} (default) is the safe
-choice; use \code{TRUE} only as a speed option when donor variation is clearly present.}
+\item{donor_visit}{Include the donor-by-visit deviation \code{u_iv} (\code{method = "stan"}).
+Ignored, with a message, when the data hold one visit.}
 
-\item{draw_level}{\code{"sample"} (default) returns realised sample probabilities
-\code{p_s | y_s}; \code{"structured"} returns model-level \code{mu_s = softmax(eta_s)}.}
+\item{donor_effects}{Include donor effects \verb{(b_i, r_im)} (\code{method = "stan"});
+\code{FALSE} gives a fixed-effects-only model.}
 
-\item{level}{Deprecated alias for \code{draw_level} (kept for backwards
-compatibility; \code{level} is reserved for interval probability in score
-functions).}
+\item{centered}{For \code{method = "stan"}: sample donor effects \verb{(b, r)} and \code{u} on
+their natural scale instead of the noncentered default. Both give the same
+posterior. With many cells per sample (data-dominated donors) the noncentered
+form needs very small steps; in a J = 3, 24-donor, 10 000-cell benchmark the
+centered form with a dense metric (set automatically) took about a quarter of
+the time. But the centered form funnels when any donor variance is near zero:
+in the 2026-11-02 pilot, null and dependence-only truths (no donor variation
+in the induced effect) gave R-hat up to 1.4 and bulk ESS below 30, and fitting
+\code{donor_visit = TRUE} to data without donor-by-visit variation gave R-hat 1.23.
+\code{FALSE} (default) is the safe choice; use \code{TRUE} only as a speed option when
+donor variation is clearly present.}
 
-\item{...}{Passed to the CmdStanModel \verb{$sample()} method (for example
-\code{adapt_delta}). Defaults: \code{refresh = 0}, \code{parallel_chains = min(chains, 4)},
-\code{metric = "dense_e"} if \code{centered} else \code{"diag_e"}, \code{sig_figs = 18} (so probabilities sum to one to machine precision).}
+\item{draw_level}{For \code{method = "stan"}: \code{"sample"} (default) returns
+realised sample probabilities \code{p_s | y_s}; \code{"structured"} returns
+model-level \code{mu_s = softmax(eta_s)}.}
+
+\item{n_draws}{Number of posterior draws for \code{method = "eb"} or \code{"dirichlet"}
+(default \code{4000L}).}
+
+\item{a0}{Dirichlet concentration for \code{method = "eb"} or \code{"dirichlet"}
+(default \code{0.5}).}
+
+\item{...}{Extra arguments passed to the backend: for \code{method = "eb"},
+optional hyperparameters (\code{pool_patterns}, \code{sd_min}, \code{null_mass},
+\code{min_blocks}); for \code{method = "stan"}, passed to CmdStanModel's \verb{$sample()}
+method (for example \code{adapt_delta}; defaults: \code{refresh = 0},
+\code{parallel_chains = min(chains, 4)}, \code{metric = "dense_e"} if \code{centered} else
+\code{"diag_e"}, \code{sig_figs = 18}).}
 }
 \value{
-A \code{cj_fit}. \verb{$draws$p} holds probabilities for every sample
-(\code{draw_kind = "in_sample_donor_conditional"}), \verb{$design} the design and
-parameter map, \verb{$diagnostics} R-hat, ESS, divergences, treedepth and E-BFMI,
-\verb{$engine_fit} the CmdStanMCMC object (with \code{log_lik} per sample for LOO).
+For \code{method = "eb"} or \code{"dirichlet"}, a \code{cj_draws} object ready for
+\code{\link[=cj_scores]{cj_scores()}}, \code{\link[=cj_scores_markers]{cj_scores_markers()}}, \code{\link[=cj_scores_patterns]{cj_scores_patterns()}}, and
+\code{\link[=cj_visit_change]{cj_visit_change()}}. For \code{method = "stan"}, a \code{cj_fit} whose \verb{$draws$p}
+holds probabilities for every sample (\code{draw_kind = "in_sample_donor_conditional"}),
+\verb{$design} the design and parameter map, \verb{$diagnostics} R-hat, ESS,
+divergences, treedepth and E-BFMI, and \verb{$engine_fit} the \code{CmdStanMCMC}
+object (with \code{log_lik} per sample for LOO).
 }
 \description{
-Bayesian donor-paired log-linear model of exact marker-pattern counts, fitted
-by HMC in Stan. Marker \code{j} has natural parameter
+Estimates per-sample posterior pattern probabilities on exact Boolean marker
+counts using one of three backends selected by \code{method}:
+\itemize{
+\item \code{"eb"} (default): Stan-free empirical-Bayes pooled conjugate model (\code{c0eb}),
+pooling donors on the any-positive scale via marginal maximum likelihood and
+using \code{Dirichlet(a0 + counts)} within positive patterns. Fast (seconds) and
+returns a \code{cj_draws} object.
+\item \code{"stan"}: Bayesian donor-paired log-linear hierarchical model fitted by HMC
+in Stan (\code{model = "m1dm"} or \code{"m1"}; requires \code{cmdstanr}). Returns a \code{cj_fit}
+object.
+\item \code{"dirichlet"}: unpooled conjugate \code{Dirichlet(a0 + counts)} per sample (\code{c0}),
+Stan-free. Returns a \code{cj_draws} object.
+}
+}
+\details{
+For \code{method = "stan"}, marker \code{j} has natural parameter
 \verb{a_sj = alpha_j + fixed effects + b_i + r_im + u_iv}; pairwise interactions are
 \code{theta0 + delta_m}. Donor effects \verb{(b_i, r_i1..r_iM)} are multivariate normal
 with LKJ(2) correlation; \code{u_iv} is a donor-by-visit basal deviation. All effects
 have unit loadings across markers and are noncentered. A stimulated sample
 enters the likelihood even when its visit has no control sample.
-}
-\details{
-\code{model = "m1dm"} (default) adds a sample-level residual: counts are
-Dirichlet-multinomial, \code{y_s ~ DM(phi * mu_s)} with \code{mu_s = softmax(eta_s)} and
-\code{inv_phi = 1 / phi ~ half-normal(0, inv_phi_sd)}. As \code{inv_phi -> 0} this is
-\code{model = "m1"}, the multinomial model with no sample residual; keep it for
-ablation.
 
-Why \code{"m1dm"} is the default: in the 2026-11-02 benchmark (545 replicates, 18
-cells) the pre-registered rule found no calibrated model, so the choice is post
-hoc. \code{"m1"} under-covers (CPS 0.24 to 0.79 in cells it failed), while \code{"m1dm"}
-errs the other way in the cells it fails (CPS over-covers), and covers CPS at
-0.81 to 0.84 under marker-specific donor heterogeneity. Both keep RMS coverage
-inside the band in every cell. See ADR 0002
-(\url{https://github.com/mdmanurung/cytoJointR/blob/main/docs/adr/0002-default-model-m1dm.md}). CCS is
-experimental under either model, because no model covered it under donor
+\code{model = "m1dm"} (default for \code{method = "stan"}) adds a sample-level residual:
+counts are Dirichlet-multinomial, \code{y_s ~ DM(phi * mu_s)} with
+\code{mu_s = softmax(eta_s)} and \code{inv_phi = 1 / phi ~ half-normal(0, inv_phi_sd)}.
+As \code{inv_phi -> 0} this is \code{model = "m1"}, the multinomial model with no sample
+residual; keep it for ablation.
+
+Why \code{"m1dm"} is the Stan default: in the 2026-11-02 benchmark (545 replicates,
+18 cells) the pre-registered rule found no calibrated model, so the choice is
+post hoc. \code{"m1"} under-covers (CPS 0.24 to 0.79 in cells it failed), while
+\code{"m1dm"} errs the other way in the cells it fails (CPS over-covers), and covers
+CPS at 0.81 to 0.84 under marker-specific donor heterogeneity. Both keep RMS
+coverage inside the band in every cell. See ADR 0002
+(\url{https://github.com/mdmanurung/cytoJointR/blob/main/docs/adr/0002-default-model-m1dm.md}).
+CCS is experimental under every model, because no model covered it under donor
 heterogeneity.
 
-Two kinds of probability are available. \code{level = "sample"} (default) returns the
-realised sample probabilities \code{p_s | y_s ~ Dirichlet(phi * mu_s + y_s)} in
-\code{fit$draws}. \code{level = "structured"} returns \code{mu_s} there. Both are always kept:
-\code{fit$draws_sample} and \code{fit$draws_structured}, and \code{fit$draws} points at the one
-you chose. For \code{model = "m1"} they are identical.
+For \code{method = "stan"}, two kinds of probability are available.
+\code{draw_level = "sample"} (default) returns the realised sample probabilities
+\code{p_s | y_s ~ Dirichlet(phi * mu_s + y_s)} in \code{fit$draws}.
+\code{draw_level = "structured"} returns \code{mu_s} there. Both are always kept:
+\code{fit$draws_sample} and \code{fit$draws_structured}, and \code{fit$draws} points at the
+one you chose. For \code{model = "m1"} they are identical.
 }
 \examples{
-\donttest{
-sim <- cj_simulate_counts(n_donors = 6, seed = 1)
-fit <- cj_fit(sim$data, chains = 2, iter_warmup = 300, iter_sampling = 300, seed = 1)
+sim <- cj_simulate_counts(n_donors = 8, seed = 1)
+draws <- cj_fit(sim$data, n_draws = 200, seed = 1)
+eps <- c(RMS = 0.005, poly_absolute = 0.005, poly_marginal = 0.005, CPS = 0.02,
+         CCS = 0.005, breadth = 0.05, marker_magnitude = 0.005)
+head(cj_scores(draws, eps))
+\dontrun{
+fit <- cj_fit(sim$data, method = "stan", chains = 2,
+              iter_warmup = 300, iter_sampling = 300, seed = 1)
 summary(fit)
 }
 }

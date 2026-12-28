@@ -199,11 +199,16 @@ print.cj_mimosa2_fit <- function(x, ...) {
 #' stimulated-minus-control proportion rose from baseline to follow-up.
 #'
 #' @details
-#' **One subset per fit.** The model uses one count per sample, not the
-#' Boolean patterns COMPASS uses. `positive = "any"` counts the cells positive
-#' for at least one marker (all cells minus the all-negative pattern).
-#' `positive = "<marker>"` counts the cells positive for that marker, whatever
-#' the other markers do.
+#' **Subset mode.** `positive = "any"` counts the cells positive for at least
+#' one marker (all cells minus the all-negative pattern). `positive = "<marker>"`
+#' counts the cells positive for that marker, whatever the other markers do.
+#' `positive = "all"` runs the multi-subset polyfunctional mode: it fits the
+#' MIMOSA2 beta-binomial mixture to every non-null Boolean pattern with at least
+#' `min_pos_cells` total positive cells, aggregates per-subset posterior
+#' probabilities into COMPASS-scale baseline-adjusted `mimosa2_FS` and
+#' `mimosa2_PFS`, computes global Newton q-values across all donor-by-subset
+#' pairs in the group (`mimosa2_fdr`, `mimosa2_response`), and stores the
+#' per-subset table in `subsets`.
 #'
 #' **The model.** Four proportion levels, each a beta distribution with its own
 #' mean and precision, ordered by construction. Eleven components say which of a
@@ -271,13 +276,16 @@ print.cj_mimosa2_fit <- function(x, ...) {
 #' @param tol,maxit EM stopping rule: stop when the log posterior changes by
 #'   less than `tol` (relative), or after `maxit` iterations.
 #' @param missing_control `"drop"` (default) or `"marginal"`; see *Details*.
-#' @return A `cj_mimosa2` list with `fits` (named list of `cj_mimosa2_fit`:
-#'   `z`, `pi`, `mu`, `log_precision`, `p_response`, `q`, `converged`,
-#'   `iterations`, `objective`), `scores` (one row per donor and fit: the four
+#' @return A `cj_call_mimosa2` list with `fits` (named list of `cj_mimosa2_fit`
+#'   objects, or per-pattern lists of `cj_mimosa2_fit` when `positive = "all"`),
+#'   `scores` (one row per donor and fit: for single-subset modes, the four
 #'   positive counts `ns1`, `nu1`, `ns0`, `nu0`, the four totals `Ns1`, `Nu1`,
 #'   `Ns0`, `Nu0`, `delta`, `mimosa2_p_response`, `mimosa2_fdr`,
-#'   `mimosa2_response`, `control_source`), `groups` (one row per fit with its
-#'   status) and `excluded` (donors left out, with the reason).
+#'   `mimosa2_response`, `control_source`; for `positive = "all"`, `mimosa2_FS`,
+#'   `mimosa2_PFS`, `mimosa2_p_response`, `mimosa2_fdr`, `mimosa2_response`,
+#'   `control_source`), `groups` (one row per fit with its status), `excluded`
+#'   (donors left out, with the reason), and (for `positive = "all"`) `subsets`
+#'   (long per-donor, per-pattern posterior table).
 #' @references Finak G et al. (2014). Mixture models for single-cell assays with
 #'   applications to vaccine studies. *Biostatistics* 15(1):87-101.
 #'
@@ -288,18 +296,13 @@ print.cj_mimosa2_fit <- function(x, ...) {
 #' @export
 #' @examples
 #' \donttest{
-#' d <- cj_example_draws(n_donor = 30, markers = c("IFNG", "TNF"), visits = c("pre", "post"),
-#'                       stimulations = "CMV", n_draw = 5)
-#' counts <- t(vapply(seq_len(nrow(d$samples)), function(i)
-#'   rmultinom(1, d$samples$N[i], colMeans(d$p[, i, ]))[, 1], numeric(4)))
-#' storage.mode(counts) <- "integer"
-#' dimnames(counts) <- list(d$samples$sample_id, dimnames(d$p)[[3]])
-#' x <- cytoJointR:::new_cj_data(counts, d$samples, d$contrasts, d$bits)
-#' mm <- cj_mimosa2(x)
-#' mm$scores
+#' sim <- cj_simulate_counts(n_donors = 20, markers = c("IFNG", "TNF"),
+#'                           visits = c("pre", "post"), stimulations = "CMV", seed = 1)
+#' mm <- cj_call_mimosa2(sim$data)
+#' head(mm$scores)
 #' }
-cj_mimosa2 <- function(x, positive = "any", baseline_visit = NULL, fdr = 0.01, tol = 1e-5, maxit = 100L,
-                       missing_control = c("drop", "marginal"), min_pos_cells = 5L) {
+cj_call_mimosa2 <- function(x, positive = "any", baseline_visit = NULL, fdr = 0.01, tol = 1e-5, maxit = 100L,
+                            missing_control = c("drop", "marginal"), min_pos_cells = 5L) {
   missing_control <- match.arg(missing_control)
   if (inherits(x, "cj_fit")) x <- x$data
   if (!inherits(x, "cj_data")) stop("x must be a cj_data or cj_fit", call. = FALSE)
@@ -453,12 +456,12 @@ cj_mimosa2 <- function(x, positive = "any", baseline_visit = NULL, fdr = 0.01, t
             "); see $excluded")
   out <- list(fits = fits, scores = bind(tidy, NULL), groups = bind(groups, NULL), excluded = excluded)
   if (multi_subset) out$subsets <- bind(subsets_list, NULL)
-  structure(out, class = "cj_mimosa2")
+  structure(out, class = "cj_call_mimosa2")
 }
 
 #' @export
-print.cj_mimosa2 <- function(x, ...) {
-  cat("cj_mimosa2:", length(x$fits), "fit(s),", NROW(x$scores), "donor row(s),",
+print.cj_call_mimosa2 <- function(x, ...) {
+  cat("cj_call_mimosa2:", length(x$fits), "fit(s),", NROW(x$scores), "donor row(s),",
       sum(x$scores$mimosa2_response, na.rm = TRUE), "responder call(s);", nrow(x$excluded), "left out\n")
   invisible(x)
 }

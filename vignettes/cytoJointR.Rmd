@@ -38,7 +38,7 @@ sim$data$provenance$generator
 The simulator returns a `cj_data`. With your own data, build one with
 `cj_from_counts()`. It takes a long table of raw integer counts (one row per
 sample and pattern) and a sample table, and it checks both.
-`cj_from_events()`, `cj_from_polyicsflow()` and `cj_from_gatingset()` end in
+`cj_from_cells()`, `cj_from_polyicsflow()` and `cj_from_gatingset()` end in
 the same constructor. A two-marker example:
 
 ```{r from-counts-small}
@@ -89,25 +89,27 @@ cj_plot_degree_bars(x, "at_least")
 The pairwise scatters work from events, not counts.
 
 ```{r scatter, message = FALSE}
-ev <- cj_simulate_cells(donors = 4, cells_per_sample = 400, seed = 1)$cells
+ev <- cj_simulate_cells(n_donors = 4, cells_per_sample = 400, seed = 1)$cells
 cj_plot_pattern_scatter(ev, c("IFNG", "TNF", "IL2"),
                         c(IFNG = 0, TNF = 0, IL2 = 0), max_cells = 2000)
 ```
 
 ## Fit
 
-`cj_fit()` fits the count model in Stan. The `model` argument picks it:
-`"m1dm"` (default) adds a Dirichlet-multinomial sample residual to the M1
-log-linear model, and `"m1"` is the plain multinomial version, kept for
-ablation. `"m1dm"` was chosen after a benchmark in which no model passed the
-pre-registered calibration rule; its CPS intervals are conservative (see
-`docs/adr/0002-default-model-m1dm.md`). `centered = TRUE` samples the donor
-effects on their natural scale with a dense metric. It gives the same
-posterior and is much faster when samples have many cells. The first call
-compiles the model, which takes about a minute and is cached.
+`cj_fit()` supports three backends via `method`: `"eb"` (default, fast Stan-free
+empirical-Bayes pooled conjugate model), `"dirichlet"` (unpooled conjugate
+Dirichlet), and `"stan"` (hierarchical HMC count model in Stan, used below).
+For `method = "stan"`, the `model` argument picks `"m1dm"` (default, adding a
+Dirichlet-multinomial sample residual to the M1 log-linear model) or `"m1"`
+(plain multinomial, kept for ablation). `"m1dm"` was chosen after a benchmark in
+which no model passed the pre-registered calibration rule; its CPS intervals are
+conservative (see `docs/adr/0002-default-model-m1dm.md`). `centered = TRUE`
+samples the donor effects on their natural scale with a dense metric. It gives
+the same posterior and is much faster when samples have many cells. The first
+Stan call compiles the model, which takes about a minute and is cached.
 
 ```{r fit, eval = has_stan, message = FALSE}
-fit <- cj_fit(x, centered = TRUE, chains = 4, iter_warmup = 500,
+fit <- cj_fit(x, method = "stan", centered = TRUE, chains = 4, iter_warmup = 500,
               iter_sampling = 500, seed = 1, adapt_delta = 0.95,
               show_messages = FALSE)
 fit
@@ -194,12 +196,12 @@ A draw where the counterfactual solver fails is kept and counted in
 
 ## Patterns
 
-`cj_patterns()` splits RMS, CPS or CCS into exact-pattern contributions. They
+`cj_scores_patterns()` splits RMS, CPS or CCS into exact-pattern contributions. They
 add up to the global score in every draw. Posterior means add up; interval
 bounds do not.
 
 ```{r patterns, eval = has_stan}
-pt <- cj_patterns(fit, "RMS", c(RMS = 0.005))
+pt <- cj_scores_patterns(fit, "RMS", c(RMS = 0.005))
 head(subset(pt, contrast_id == "D01_v1_CD4_CMV" & status != "unavailable",
             c(pattern, degree, estimate, lower, upper, p_positive)))
 ```

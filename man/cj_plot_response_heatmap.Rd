@@ -11,7 +11,7 @@ cj_plot_response_heatmap(
 )
 }
 \arguments{
-\item{patterns}{Output of \code{\link[=cj_patterns]{cj_patterns()}}.}
+\item{patterns}{Output of \code{\link[=cj_scores_patterns]{cj_scores_patterns()}}.}
 
 \item{value}{\code{"p_positive"} for P(contribution > epsilon) or \code{"estimate"}
 for the posterior mean contribution.}
@@ -29,6 +29,6 @@ signed posterior quantities: the probability that the pattern's
 contribution exceeds epsilon, or its posterior mean.
 }
 \examples{
-pt <- cj_patterns(cj_example_draws(n_draw = 50), "RMS", c(RMS = 0.005))
+pt <- cj_scores_patterns(cj_fit(cj_example(), method = "dirichlet", n_draws = 50, seed = 1), "RMS", c(RMS = 0.005))
 cj_plot_response_heatmap(pt, "estimate")
 }

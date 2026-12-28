@@ -6,30 +6,30 @@
 \alias{cytoJointR-package}
 \title{cytoJointR: donor-paired joint inference for polyfunctional cytokine assays}
 \description{
-Donor-paired Bayesian (\code{m1dm} via \code{cmdstanr}) and Stan-free empirical-Bayes
-(\code{c0eb}) inference on exact Boolean marker patterns in intracellular cytokine
-staining (ICS) flow cytometry assays, paired with \code{COMPASS} concordance and
-native MIT \code{MIMOSA2} / MIMOSA-like positivity models.
+Donor-paired Bayesian (\code{method = "stan"}) and Stan-free empirical-Bayes
+(\code{method = "eb"}, default) inference on exact Boolean marker patterns in
+intracellular cytokine staining (ICS) flow cytometry assays, paired with
+fast subset-level polyfunctionality calling (\code{cj_call_poly()}), \code{COMPASS}
+concordance (\code{cj_call_compass()}, \code{cj_report_compass()}), and native MIT
+\code{MIMOSA2} / MIMOSA-like models (\code{cj_call_mimosa2()}, \code{cj_call_mimosa()},
+\code{cj_report_baseline()}).
 }
-\details{
-See \code{vignette("glossary", package = "cytoJointR")} for term and score
-definitions, \code{vignette("cytoJointR", package = "cytoJointR")} for the count
-workflow, and \code{vignette("from-cells", package = "cytoJointR")} for gating and
-fluorescence scores.
-}
-\section{Stability contract (v1.0.0)}{
+\section{API families}{
 
 \itemize{
-\item \strong{Stable}: \code{cj_from_counts()}, \code{cj_from_cells()}, \code{cj_read_fcs()},
-\code{cj_from_gatingset()}, \code{cj_describe()}, \code{cj_fit()}, \code{cj_scores()} (\code{RMS},
-\code{CPS}, \code{poly_absolute}, \code{poly_marginal}, \code{breadth}, \code{marker_magnitude}),
-\code{cj_visit_change()}, \code{cj_fluorescence_scores()} (\code{NICR}, \code{Poly-NICR},
-\code{FIS}), \code{cj_compass()} (\code{missing_control = "drop"}, \code{diagnostics}),
-\code{cj_mimosa2()} (\code{"drop"}, \code{"marginal"}), \code{cj_compass_report()},
-\code{cj_baseline_report()}.
-\item \strong{Experimental} (may change in 1.x): \code{CCS} in \code{cj_scores()}, \code{iw_fs} /
-\code{iw_pfs} in \code{cj_fluorescence_scores()}, \code{cj_compass(missing_control = "donor" | "population")}, \code{cj_mimosa()} (MIMOSA-like, not parity-validated
-against Bioconductor \code{MIMOSA}).
+\item \strong{Ingest & build:} \code{cj_read_fcs()}, \code{cj_read_gatingset()},
+\code{cj_from_counts()}, \code{cj_from_cells()}, \code{cj_from_gatingset()},
+\code{cj_from_polyicsflow()}, \code{cj_subset()}.
+\item \strong{Gate:} \code{cj_gate()}, \code{cj_cofactor()}.
+\item \strong{Fit:} \code{cj_fit(method = "eb" | "stan" | "dirichlet")},
+\code{cj_default_priors()}, \code{cj_prior_predict()}.
+\item \strong{Call:} \code{cj_call_poly()}, \code{cj_call_mimosa()}, \code{cj_call_mimosa2()},
+\code{cj_call_compass()}.
+\item \strong{Score:} \code{cj_scores()}, \code{cj_scores_markers()}, \code{cj_scores_patterns()},
+\code{cj_scores_intensity()}, \code{cj_score_draws()}, \code{cj_visit_change()},
+\code{cj_describe()}.
+\item \strong{Report & plot:} \code{cj_report_compass()}, \code{cj_report_baseline()},
+\code{cj_quickstart()}, \verb{cj_plot_*()}.
 }
 }
 

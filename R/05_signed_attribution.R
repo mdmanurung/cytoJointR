@@ -31,7 +31,7 @@
 #'   tables with numerical diagnostics. The summary function returns the mean,
 #'   central interval and threshold probabilities from supplied draws.
 #' @name cj_score_reference
-#' @export
+#' @keywords internal
 cj_score_reference <- function(p_u, p_s, bits, excess_u = NULL,
                                excess_s = NULL, reference_weights = NULL,
                                reference_scale = NULL) {
@@ -144,7 +144,7 @@ cj_score_reference <- function(p_u, p_s, bits, excess_u = NULL,
 # No automatic omission of invalid draws. They indicate a model/draw/score
 # failure requiring inspection; filtering them can distort the target law.
 #' @rdname cj_score_reference
-#' @export
+#' @keywords internal
 cj_summarize_signed <- function(draws, epsilon, level = 0.95) {
   if (!is.numeric(draws) || !length(draws) || any(!is.finite(draws)))
     stop("Draws must be a nonempty finite numeric vector; resolve missing/failed draws explicitly")

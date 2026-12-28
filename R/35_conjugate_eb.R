@@ -110,7 +110,8 @@ cj_fit_dirichlet_eb <- function(x, a0 = 0.5, n_draws = 4000L, seed = 1L, pool_pa
     n_blocks <- length(unique(block_key))
     if (n_blocks < min_blocks)
       warning("parent population ", pp, " has ", n_blocks, " donor-visit blocks; the across-donor ",
-              "hyperparameters are poorly determined below about ", min_blocks, " (use magnitude_model = \"c0\")",
+              "hyperparameters are poorly determined below about ", min_blocks,
+              " (use method = \"dirichlet\" or magnitude_model = \"c0\")",
               call. = FALSE)
     blocks <- list(); stim_of <- list()
     stim_names <- sort(unique(sm$condition[idx][!is_ctrl[idx]]))

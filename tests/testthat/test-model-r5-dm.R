@@ -25,7 +25,7 @@ test_that("the simulator keeps mu and p, and phi = Inf is plain M1", {
 test_that("m1dm recovers phi = 500", {
   skip_if_no_stan()
   sim <- dm_sim(500, 21)
-  fit <- cj_fit(sim$data, chains = 4, seed = 1, donor_visit = FALSE)
+  fit <- cj_fit(sim$data, chains = 4, seed = 1, donor_visit = FALSE, method = "stan")
   rec <- recovery(fit, sim)
   print(rec[grepl("phi", rec$param), ], digits = 3)
   expect_true(rec$in99[rec$param == "inv_phi"])
@@ -38,13 +38,13 @@ test_that("m1dm recovers phi = 500", {
   expect_identical(fit$draws_structured$meta$level, "structured")
   expect_false(isTRUE(all.equal(fit$draws$p, fit$draws_structured$p)))
   expect_identical(cj_fit(sim$data, chains = 1, iter_warmup = 100, iter_sampling = 100, seed = 1,
-                          donor_visit = FALSE, level = "structured")$draws$meta$level, "structured")
+                          donor_visit = FALSE, draw_level = "structured", method = "stan")$draws$meta$level, "structured")
 })
 
 test_that("with phi = Inf data, inv_phi concentrates near 0", {
   skip_if_no_stan()
   sim <- dm_sim(Inf, 22)
-  fit <- cj_fit(sim$data, chains = 4, seed = 1, donor_visit = FALSE)
+  fit <- cj_fit(sim$data, chains = 4, seed = 1, donor_visit = FALSE, method = "stan")
   inv_phi <- as.vector(fit$engine_fit$draws("inv_phi", format = "draws_matrix"))
   expect_lt(stats::quantile(inv_phi, 0.95), 0.005)   # phi > 200 at N = 5000
   expect_diagnostics_clean(fit, max_divergent = 4)
@@ -53,7 +53,7 @@ test_that("with phi = Inf data, inv_phi concentrates near 0", {
 test_that("model = \"m1\" is the multinomial model, without sample residual", {
   skip_if_no_stan()
   sim <- cj_simulate_counts(n_donors = 10, N = 5000, donor_visit = FALSE, seed = 11)
-  fit <- cj_fit(sim$data, model = "m1", chains = 4, seed = 1, donor_visit = FALSE)
+  fit <- cj_fit(sim$data, model = "m1", chains = 4, seed = 1, donor_visit = FALSE, method = "stan")
   expect_false(any(grepl("^(inv_)?phi", dimnames(fit$engine_fit$draws())$variable)))
   expect_identical(fit$design$overdispersed, 0L)
   expect_identical(fit$draws$p, fit$draws_structured$p)

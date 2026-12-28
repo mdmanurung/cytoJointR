@@ -1,11 +1,11 @@
-# Tests for cj_poly_eb() (EB-FS/PFS + mirrored-negative null) and cj_mimosa2(positive = "all").
+# Tests for cj_call_poly() (EB-FS/PFS + mirrored-negative null) and cj_call_mimosa2(positive = "all").
 
 poly_trial_data <- function(seed = 101L) {
   set.seed(seed)
   donors <- sprintf("D%02d", 1:40)
   group <- c(rep("boosted", 20L), rep("pre_existing", 10L), rep("null", 10L))
   markers <- c("IFNG", "TNF", "IL2")
-  bits <- cj_bits(markers)
+  bits <- cytoJointR:::cj_bits(markers)
   deg <- rowSums(bits)
   N <- 20000L
   rows <- list(); meta <- list()
@@ -43,38 +43,48 @@ poly_trial_data <- function(seed = 101L) {
   )
 }
 
-test_that("cj_poly_eb() returns valid EB-FS, EB-PFS, mirror calls, and subsets", {
+test_that("cj_call_poly() returns valid EB-FS, EB-PFS, mirror calls, and subsets", {
   dat <- poly_trial_data()
-  pe <- cj_poly_eb(dat$x, visit = "post")
-  expect_s3_class(pe, "cj_poly_eb")
-  expect_output(print(pe), "cj_poly_eb:")
+  pe <- cj_call_poly(dat$x, visit = "post")
+  expect_s3_class(pe, "cj_call_poly")
+  expect_output(print(pe), "cj_call_poly:")
   s <- pe$scores
   expect_identical(nrow(s), 40L)
-  expect_true(all(c("eb_FS", "eb_PFS", "eb_p_response", "eb_fdr", "eb_response",
+  expect_true(all(c("poly_FS", "poly_PFS", "poly_p_response", "poly_fdr", "poly_response",
                     "mirror_pfs_z", "mirror_tau", "mirror_response") %in% names(s)))
-  expect_true(all(s$eb_FS >= 0 & s$eb_FS <= 1))
-  expect_true(all(s$eb_PFS >= 0 & s$eb_PFS <= 1))
+  expect_true(all(s$poly_FS >= 0 & s$poly_FS <= 1))
+  expect_true(all(s$poly_PFS >= 0 & s$poly_PFS <= 1))
   # Active (boosted + pre_existing) at post outrank null donors clearly
   active <- dat$group[s$donor_id] != "null"
-  expect_gt(mean(s$eb_PFS[active]), mean(s$eb_PFS[!active]) + 0.1)
+  expect_gt(mean(s$poly_PFS[active]), mean(s$poly_PFS[!active]) + 0.1)
   expect_gt(mean(s$mirror_pfs_z[active]), mean(s$mirror_pfs_z[!active]) + 1)
   # Subsets table has 40 donors x 7 non-null patterns = 280 rows
   expect_identical(nrow(pe$subsets), 280L)
 })
 
-test_that("cj_poly_eb() excludes donors with missing controls cleanly", {
+test_that("cj_call_poly() excludes donors with missing controls cleanly", {
   dat <- poly_trial_data()
   x <- dat$x
   x$contrasts$control_sample_id[x$contrasts$contrast_id == "D01_post_CD4_CMV"] <- NA
-  pe <- cj_poly_eb(x, visit = "post")
+  pe <- cj_call_poly(x, visit = "post")
   expect_identical(nrow(pe$scores), 39L)
   expect_identical(pe$excluded$donor_id, "D01")
 })
 
-test_that("cj_mimosa2(positive = 'all') separates polyfunctional boosts from pre-existing and null", {
+test_that("cj_call_poly() stays finite when a stimulated sample has zero events", {
   dat <- poly_trial_data()
-  mm <- cj_mimosa2(dat$x, positive = "all", baseline_visit = "pre", fdr = 0.01)
-  expect_s3_class(mm, "cj_mimosa2")
+  x <- dat$x
+  x$counts["D01_post_CMV", ] <- 0L
+  x$samples$N[x$samples$sample_id == "D01_post_CMV"] <- 0
+  pe <- cj_call_poly(x, visit = "post")
+  expect_true(all(is.finite(pe$scores$mirror_pfs_z)))
+  expect_true(all(is.finite(pe$scores$poly_FS)))
+})
+
+test_that("cj_call_mimosa2(positive = 'all') separates polyfunctional boosts from pre-existing and null", {
+  dat <- poly_trial_data()
+  mm <- cj_call_mimosa2(dat$x, positive = "all", baseline_visit = "pre", fdr = 0.01)
+  expect_s3_class(mm, "cj_call_mimosa2")
   s <- mm$scores
   expect_identical(nrow(s), 40L)
   expect_true(all(c("mimosa2_FS", "mimosa2_PFS", "mimosa2_p_response",

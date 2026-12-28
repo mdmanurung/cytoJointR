@@ -187,7 +187,7 @@ gate_flag_text <- function(qc) {
 #' @return A named numeric vector, one cofactor per marker.
 #' @export
 #' @examples
-#' sim <- cj_simulate_cells(donors = 6, cells_per_sample = 400, seed = 1)
+#' sim <- cj_simulate_cells(n_donors = 6, cells_per_sample = 400, seed = 1)
 #' samples <- unique(sim$cells[c("sample_id", "donor_id", "condition")])
 #' cj_cofactor(sim$cells, c("IFNG", "TNF"), samples, control = "unstim")
 cj_cofactor <- function(cells, markers, samples, control = "control", k = GATE_COFACTOR_K) {

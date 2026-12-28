@@ -12,7 +12,7 @@ cj_quickstart(
   transform = NULL,
   control = "control",
   n_boot = 0L,
-  run = c("compass", "polyicsflow"),
+  run = c("poly", "compass"),
   fit = FALSE,
   epsilon = NULL,
   fit_args = list(),
@@ -37,38 +37,38 @@ given, its transform is used and a \code{transform} here must be \code{NULL}.}
 \item{control}{Control labels in \code{samples$condition}; with a \code{gate}, the
 gate's own.}
 
-\item{n_boot}{Bootstrap replicates for \code{\link[=cj_fluorescence_scores]{cj_fluorescence_scores()}}.}
+\item{n_boot}{Bootstrap replicates for \code{\link[=cj_scores_intensity]{cj_scores_intensity()}}.}
 
-\item{run}{Which optional runs to attempt: \code{"compass"}, \code{"polyicsflow"}. A
-missing package gives a message, not an error.}
+\item{run}{Which optional callers to run: \code{"poly"} (default, fast MIT
+subset-level EB) and/or \code{"compass"} (needs COMPASS). A missing optional
+package gives a message, not an error.}
 
 \item{fit}{Also fit the count model with \code{\link[=cj_fit]{cj_fit()}} and summarise it with
-\code{\link[=cj_scores]{cj_scores()}}; needs CmdStan and takes minutes.}
+\code{\link[=cj_scores]{cj_scores()}}.}
 
 \item{epsilon}{Score thresholds for \code{\link[=cj_scores]{cj_scores()}}, required when \code{fit = TRUE}.}
 
 \item{fit_args}{List of further arguments to \code{\link[=cj_fit]{cj_fit()}}.}
 
-\item{compass_args}{List of arguments to \code{\link[=cj_compass]{cj_compass()}}.}
+\item{compass_args}{List of arguments to \code{\link[=cj_call_compass]{cj_call_compass()}}.}
 
 \item{...}{Passed to \code{\link[=cj_gate]{cj_gate()}} when \code{gate} is \code{NULL}.}
 }
 \value{
-A list: \code{gate}, \code{data}, \code{description}, \code{fluorescence}, and, when run,
-\code{compass}, \code{polyicsflow}, \code{fit}, \code{scores}.
+A list: \code{gate}, \code{data}, \code{description}, \code{intensity}, and, when run,
+\code{poly}, \code{compass}, \code{fit}, \code{scores}.
 }
 \description{
 A thin pipeline: \code{\link[=cj_gate]{cj_gate()}} (or the gate you give), \code{\link[=cj_from_cells]{cj_from_cells()}},
-\code{\link[=cj_describe]{cj_describe()}}, \code{\link[=cj_fluorescence_scores]{cj_fluorescence_scores()}}, then COMPASS and polyICSFlow
-when installed. The Bayesian cytoJointR scores need a Stan fit and are run
-only with \code{fit = TRUE}.
+\code{\link[=cj_describe]{cj_describe()}}, \code{\link[=cj_scores_intensity]{cj_scores_intensity()}}, \code{\link[=cj_call_poly]{cj_call_poly()}}, and optionally
+\code{\link[=cj_call_compass]{cj_call_compass()}} and \code{\link[=cj_fit]{cj_fit()}} + \code{\link[=cj_scores]{cj_scores()}}.
 }
 \examples{
-sim <- cj_simulate_cells(donors = 6, cells_per_sample = 300, seed = 1)
+sim <- cj_simulate_cells(n_donors = 6, cells_per_sample = 300, seed = 1)
 samples <- unique(sim$cells[c("sample_id", "donor_id", "condition")])
 samples$visit <- factor("v1")
 samples$parent_population <- "CD4"
 qs <- cj_quickstart(sim$cells, c("IFNG", "TNF", "IL2"), samples, transform = "none",
-                    control = "unstim", run = character(), method = "quantile")
-head(qs$fluorescence[c("donor_id", "marker", "nicr")])
+                    control = "unstim", run = "poly", method = "quantile")
+head(qs$intensity[c("donor_id", "marker", "nicr")])
 }

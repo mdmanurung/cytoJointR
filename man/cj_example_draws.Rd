@@ -12,15 +12,13 @@ cj_example_draws(
   visits = c("v1", "v2"),
   stimulations = c("CMV", "SEB"),
   missing_control = character(),
-  seed = 1,
-  n_donor = NULL,
-  n_draw = NULL
+  seed = 1
 )
 }
 \arguments{
-\item{n_donors}{Number of donors (alias: \code{n_donor}).}
+\item{n_donors}{Number of donors.}
 
-\item{n_draws}{Number of draws (alias: \code{n_draw}).}
+\item{n_draws}{Number of draws.}
 
 \item{markers}{Functional marker names.}
 
@@ -34,8 +32,6 @@ a suppressive stimulation.}
 \item{missing_control}{Contrast ids whose \code{control_sample_id} is set to \code{NA}.}
 
 \item{seed}{Random seed.}
-
-\item{n_donor, n_draw}{Deprecated aliases for \code{n_donors} and \code{n_draws}.}
 }
 \value{
 A \code{cj_draws} object.
@@ -44,7 +40,4 @@ A \code{cj_draws} object.
 Builds a small \code{cj_draws} with log-normal perturbation of known pattern
 probabilities. Not a model fit.
 }
-\examples{
-d <- cj_example_draws(n_draws = 10)
-dim(d$p)
-}
+\keyword{internal}

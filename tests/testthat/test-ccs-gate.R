@@ -1,6 +1,6 @@
 # CCS support gate: a cj_fit supplies the counts; a stub with the same fields avoids Stan.
 stub_fit <- function(n_cells = 1e5, polyfunctional_cells = NULL) {
-  d <- cj_example_draws(n_draw = 30)
+  d <- cytoJointR:::cj_example_draws(n_draws = 30)
   d$samples$N <- n_cells
   dat <- example_data(d)
   if (!is.null(polyfunctional_cells)) {
@@ -54,20 +54,20 @@ test_that("the CV condition withholds CCS when the control mass is not pinned do
   expect_no_match(ccs$reason, "polyfunctional cells", fixed = TRUE)
 })
 
-test_that("cj_score_draws and cj_patterns apply the same gate", {
+test_that("cj_score_draws and cj_scores_patterns apply the same gate", {
   fit <- stub_fit(polyfunctional_cells = 0L)
   dr <- cj_score_draws(fit)
   expect_equal(nrow(dr), nrow(cj_score_draws(fit, ccs_gate = NULL)))
   expect_true(all(ccs_rows(dr)$status == "not_estimable" & is.na(ccs_rows(dr)$value)))
   expect_true(all(dr$status[dr$score != "CCS"] == "ok"))
-  pt <- cj_patterns(fit, c("RMS", "CCS"), c(RMS = 0.005, CCS = 0.005))
+  pt <- cj_scores_patterns(fit, c("RMS", "CCS"), c(RMS = 0.005, CCS = 0.005))
   expect_true(all(ccs_rows(pt)$status == "not_estimable" & is.na(ccs_rows(pt)$estimate)))
   expect_true(all(pt$status[pt$score == "RMS"] == "ok"))
   expect_match(ccs_rows(pt)$reason, "control polyfunctional cells 0 < 20", fixed = TRUE)
 })
 
 test_that("draws without counts report support_unknown", {
-  d <- cj_example_draws(n_draw = 20)
+  d <- cytoJointR:::cj_example_draws(n_draws = 20)
   ccs <- ccs_rows(suppressMessages(cj_scores(d, EPS)))
   expect_true(all(ccs$status == "support_unknown"))
   expect_true(all(is.na(ccs$estimate)))
@@ -75,14 +75,14 @@ test_that("draws without counts report support_unknown", {
 
 test_that("a contrast without a control stays unavailable", {
   fit <- stub_fit(polyfunctional_cells = 0L)
-  fit$draws <- cj_example_draws(n_draw = 30, missing_control = "D1_v1_CD4_CMV")
+  fit$draws <- cytoJointR:::cj_example_draws(n_draws = 30, missing_control = "D1_v1_CD4_CMV")
   fit$draws$samples$N <- 1e5
   ccs <- ccs_rows(suppressMessages(cj_scores(fit, EPS)))
   expect_equal(ccs$status[ccs$contrast_id == "D1_v1_CD4_CMV"], "unavailable")
 })
 
 test_that("a malformed ccs_gate is an error", {
-  d <- cj_example_draws(n_draw = 10)
+  d <- cytoJointR:::cj_example_draws(n_draws = 10)
   expect_error(cj_scores(d, EPS, ccs_gate = list(min_poly_cells = 20)), "ccs_gate")
   expect_error(cj_score_draws(d, ccs_gate = 20), "ccs_gate")
 })

@@ -7,7 +7,7 @@
 cj_plot_compass(x, group = names(x$fits)[1], ...)
 }
 \arguments{
-\item{x}{Output of \code{\link[=cj_compass]{cj_compass()}}.}
+\item{x}{Output of \code{\link[=cj_call_compass]{cj_call_compass()}}.}
 
 \item{group}{Name of a run in \code{names(x$fits)}; default the first.}
 

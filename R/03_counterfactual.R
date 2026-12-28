@@ -1,7 +1,7 @@
 # Model-based IPF counterfactual: matching stimulated margins while preserving
 # all baseline log-linear interactions. Baseline probabilities must be positive.
 #' @rdname cytoJointR-reference
-#' @export
+#' @keywords internal
 cj_counterfactual <- function(p_u, p_s, bits, tol=1e-10, max_iter=10000L) {
   stopifnot(is.matrix(bits), nrow(bits)==length(p_u),
             length(p_u)==length(p_s), all(p_u>0), all(p_s>0),
@@ -27,7 +27,7 @@ cj_counterfactual <- function(p_u, p_s, bits, tol=1e-10, max_iter=10000L) {
 # Compatibility name for earlier reference callers. All score algebra now lives
 # in cj_score_reference(); no separate small-denominator policy is applied here.
 #' @rdname cytoJointR-reference
-#' @export
+#' @keywords internal
 cj_scores_from_probs <- function(p_u, p_s, bits, min_functional = NULL) {
   if (!is.null(min_functional))
     warning("min_functional is deprecated and ignored; inspect q_u/q_s and support diagnostics")

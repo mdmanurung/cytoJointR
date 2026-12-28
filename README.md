@@ -12,15 +12,27 @@ with posterior probabilities. Terms are defined in [GLOSSARY.md](GLOSSARY.md).
 remotes::install_github("mdmanurung/cytoJointR", build_vignettes = TRUE)
 # or, once published: install.packages("cytoJointR", repos = c("https://mdmanurung.r-universe.dev", getOption("repos")))
 
-# Stan models (cj_fit) are optional and compile on first use
+# Stan models (cj_fit(method = "stan")) are optional and compile on first use
 install.packages("cmdstanr", repos = c("https://stan-dev.r-universe.dev", getOption("repos")))
 cmdstanr::install_cmdstan()
 ```
 
-`cmdstanr` is in `Suggests`: Stan-free workflows (`cj_gate()`, `cj_describe()`,
-`cj_fluorescence_scores()`, `cj_mimosa2()`, `cj_mimosa()`, `cj_compass_report()`
-with default `c0eb`) work without CmdStan. `COMPASS` (Bioconductor), `openCyto`,
-and `polyICSFlow` are optional too.
+`cmdstanr` is in `Suggests`: Stan-free workflows (`cj_fit(method = "eb")`,
+`cj_call_poly()`, `cj_call_mimosa2()`, `cj_call_mimosa()`, `cj_gate()`,
+`cj_describe()`, `cj_scores_intensity()`, `cj_report_compass()`, and
+`cj_report_baseline()`) work without CmdStan. `COMPASS` (Bioconductor) and
+`openCyto` are optional too.
+
+## API overview
+
+Exports are organized into six verb families:
+
+- **Ingest & build:** `cj_read_fcs()`, `cj_read_gatingset()`, `cj_from_counts()`, `cj_from_cells()`, `cj_from_gatingset()`, `cj_from_polyicsflow()`, `cj_subset()`.
+- **Gate:** `cj_gate()`, `cj_cofactor()`.
+- **Fit:** `cj_fit(method = "eb" | "stan" | "dirichlet")`, `cj_default_priors()`, `cj_prior_predict()`.
+- **Call:** `cj_call_poly()`, `cj_call_mimosa()`, `cj_call_mimosa2()`, `cj_call_compass()`.
+- **Score:** `cj_scores()`, `cj_scores_markers()`, `cj_scores_patterns()`, `cj_scores_intensity()`, `cj_score_draws()`, `cj_visit_change()`, `cj_describe()`.
+- **Report & plot:** `cj_report_compass()`, `cj_report_baseline()`, `cj_quickstart()`, `cj_plot_*()`.
 
 ## Example
 
@@ -30,17 +42,24 @@ sim <- cj_simulate_counts(n_donors = 12, markers = c("IFNG", "TNF", "IL2"),
                           visits = c("v1", "v2"), N = 1500, donor_visit = TRUE, seed = 2)
 summary(sim$data)
 cj_plot_degree_bars(sim$data, "at_least")
-fit <- cj_fit(sim$data, centered = TRUE, adapt_delta = 0.95, seed = 1)
+
+# Fast Stan-free empirical-Bayes fit (default method = "eb") and polyfunctional calling
+draws <- cj_fit(sim$data, seed = 1)
+# Or hierarchical Stan HMC:
+# fit <- cj_fit(sim$data, method = "stan", centered = TRUE, adapt_delta = 0.95, seed = 1)
 eps <- c(RMS = 0.005, poly_absolute = 0.005, poly_marginal = 0.005, CPS = 0.02,
          CCS = 0.005, breadth = 0.05, marker_magnitude = 0.005)
-sc <- cj_scores(fit, eps)
-cj_plot_forest(sc, score = c("RMS", "CCS"))
+sc <- cj_scores(draws, eps)
+cj_plot_forest(sc, score = c("RMS", "CPS"))
+
+pe <- cj_call_poly(sim$data)                      # fast pure-MIT EB poly_FS / poly_PFS + mirror call
+mm <- cj_call_mimosa2(sim$data, positive = "all") # baseline-adjusted multi-subset mimosa2_FS / PFS
 ```
 
 From a cell data frame (one row per event) to scores:
 
 ```r
-sim <- cj_simulate_cells(donors = 4, cells_per_sample = 500, seed = 1)
+sim <- cj_simulate_cells(n_donors = 4, cells_per_sample = 500, seed = 1)
 cells <- sim$cells
 samples <- unique(cells[c("sample_id", "donor_id", "condition")])
 samples$visit <- factor("v1")
@@ -49,10 +68,11 @@ gate <- cj_gate(cells, c("IFNG", "TNF", "IL2"), samples, transform = "asinh", co
                 control = "unstim")             # one pooled threshold per marker
 cj_plot_gate(gate)                              # check every panel
 x  <- cj_from_cells(cells, samples = samples, gate = gate)
-fs <- cj_fluorescence_scores(x, n_boot = 200, seed = 1)  # NICR, Poly-NICR, FIS, iw_FS/PFS
-cp <- cj_run_compass(x)                         # needs COMPASS
-rp <- cj_compass_report(x)                      # COMPASS call + RMS with 90% interval, concordance
-cj_plot_compass_report(rp)
+fs <- cj_scores_intensity(x, n_boot = 200, seed = 1)  # NICR, Poly-NICR, FIS, iw_fs/iw_pfs
+pe <- cj_call_poly(x)                                  # pure-MIT EB poly_FS/PFS + mirror call
+cp <- cj_call_compass(x)                               # needs COMPASS
+rp <- cj_report_compass(x)                             # COMPASS call + RMS with 90% interval, concordance
+cj_plot_report(rp)
 ```
 
 For raw fluorescence with batch shifts, `cofactor = "auto"` and `by = "<batch column>"`
@@ -68,11 +88,11 @@ set the asinh cofactor from the negative-peak width and give one cut per batch;
 
 | Surface | Status | Notes |
 |---|---|---|
-| Input, gating, descriptive (`cj_from_counts`, `cj_from_cells`, `cj_from_gatingset`, `cj_gate`, `cj_describe`) | **Stable** | `N = 0` controls treated as missing |
-| Signed count scores (`RMS`, `CPS`, `poly_absolute`, `poly_marginal`, `breadth`, `marker_magnitude`) & `cj_visit_change()` | **Stable** | `m1dm` (SBC-checked) and Stan-free `c0eb` |
-| Fluorescence scores (`NICR`, `Poly-NICR`, `FIS`) | **Stable** | Plug-in + cell bootstrap |
-| Native `cj_mimosa2()` (`"drop"`, `"marginal"`), `cj_compass_report()`, `cj_baseline_report()` | **Stable** | `"borrow"` withheld from v1.0.0 (ADR 0005) |
-| `CCS`, `iw_fs`/`iw_pfs`, `cj_compass(missing_control = "donor" \| "population")`, `cj_mimosa()` | **Experimental** | May change in 1.x; `CCS` uncalibrated under donor heterogeneity |
+| Input, gating, descriptive (`cj_read_*`, `cj_from_*`, `cj_gate`, `cj_cofactor`, `cj_describe`) | **Stable** | `N = 0` controls treated as missing |
+| Signed count scores (`cj_fit(method = "eb" \| "stan" \| "dirichlet")`, `cj_scores*`, `cj_visit_change`) | **Stable** | Stan-free `eb` (`c0eb`) default; `m1dm` SBC-checked |
+| Fluorescence scores (`cj_scores_intensity`: `NICR`, `Poly-NICR`, `FIS`) | **Stable** | Plug-in + cell bootstrap (default 90% interval) |
+| Polyfunctional & positivity callers (`cj_call_poly`, `cj_call_mimosa2`, `cj_call_compass`, `cj_report_*`) | **Stable** | `cj_call_mimosa2(positive = "any" \| "all" \| <marker>)`; `"borrow"` withheld (ADR 0005) |
+| `CCS`, `iw_fs`/`iw_pfs`, `cj_call_compass(missing_control = "donor" \| "population")`, `cj_call_mimosa()` | **Experimental** | May change in 1.x; `CCS` uncalibrated under donor heterogeneity |
 
 **Limitation:** the default Stan model, `m1dm`, covers `RMS` well, including when donors
 vary in marker-specific ways (2026-11-02 benchmark) and passed 100-replicate SBC (`J = 2`,

@@ -26,10 +26,4 @@ A \code{cj_data} object.
 Compresses cells to per-sample pattern counts with \code{\link[=cj_compress]{cj_compress()}}, then
 calls \code{\link[=cj_from_counts]{cj_from_counts()}}.
 }
-\examples{
-cells <- data.frame(sample_id = rep(c("c", "s"), each = 4),
-                    A = c(0, 0, 2, 2, 2, 2, 0, 2), B = c(0, 2, 0, 2, 2, 2, 0, 0))
-samples <- data.frame(sample_id = c("c", "s"), donor_id = "D1", visit = factor("v1"),
-                      parent_population = "CD4", condition = c("control", "X"))
-cj_from_events(cells, c("A", "B"), samples, thresholds = c(A = 1, B = 1))
-}
+\keyword{internal}

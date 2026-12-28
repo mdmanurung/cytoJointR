@@ -1,7 +1,7 @@
 test_that("design has named columns, dropped empty cells and a parameter map", {
   sim <- cj_simulate_counts(n_donors = 4, markers = c("IFNG", "TNF", "IL2"),
                             stimulations = c("CMV", "SEB"), visits = c("v1", "v2"), seed = 1)
-  d <- cj_design(sim$data)
+  d <- cytoJointR:::cj_design(sim$data)
   expect_equal(colnames(d$X), c("stim_CMV", "stim_SEB", "visit_v2",
                                 "visit_v2:stim_CMV", "visit_v2:stim_SEB"))
   expect_equal(colnames(d$W), c("basal", "induced_CMV", "induced_SEB"))
@@ -15,14 +15,14 @@ test_that("design has named columns, dropped empty cells and a parameter map", {
   x <- sim$data
   x$samples <- x$samples[keep, ]; x$counts <- x$counts[keep, ]
   x$contrasts <- x$contrasts[x$contrasts$stim_sample_id %in% x$samples$sample_id, ]
-  d2 <- cj_design(x)
+  d2 <- cytoJointR:::cj_design(x)
   expect_equal(d2$dropped, "visit_v2:stim_SEB")
   expect_false("visit_v2:stim_SEB" %in% colnames(d2$X))
 })
 
 test_that("donor_visit is switched off for a single visit", {
   sim <- cj_simulate_counts(n_donors = 3, seed = 1)
-  expect_message(d <- cj_design(sim$data, donor_visit = TRUE), "single visit")
+  expect_message(d <- cytoJointR:::cj_design(sim$data, donor_visit = TRUE), "single visit")
   expect_equal(d$use_dv, 0L)
 })
 
@@ -51,10 +51,10 @@ test_that("two parent populations stop cj_design; cj_subset restores a valid one
   x2$samples <- rbind(x$samples, two(x$samples))
   x2$contrasts <- rbind(x$contrasts, two(x$contrasts))
   x2$counts <- rbind(x$counts, `rownames<-`(x$counts, paste0(rownames(x$counts), "_CD8")))
-  expect_error(cj_design(x2), "CD4, CD8.*cj_subset")
+  expect_error(cytoJointR:::cj_design(x2), "CD4, CD8.*cj_subset")
   expect_error(cj_prior_predict(x2, n_draws = 5), "cj_subset")
   y <- cj_subset(x2, "CD8")
   expect_s3_class(y, "cj_data")
   expect_equal(unique(y$samples$parent_population), "CD8")
-  expect_s3_class(cj_design(y), "cj_design")
+  expect_s3_class(cytoJointR:::cj_design(y), "cj_design")
 })

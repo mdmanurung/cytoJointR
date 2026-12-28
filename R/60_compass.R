@@ -12,7 +12,7 @@ compass_pattern_names <- function(bits) {
 
 compass_require <- function() {
   if (!requireNamespace("COMPASS", quietly = TRUE))
-    stop("The COMPASS package is required; install it to use cj_compass()", call. = FALSE)
+    stop("The COMPASS package is required; install it to use cj_call_compass()", call. = FALSE)
 }
 
 # A priori choices, not tuned on any data: two controls of one donor "differ" when a
@@ -155,8 +155,8 @@ compass_resolve_controls <- function(x, missing_control) {
 #' * `compass_FS_rhat`, `compass_FS_ess`, `compass_PFS_rhat`, `compass_PFS_ess`:
 #'   the same for COMPASS's FS and PFS formulas applied to each iteration;
 #' * `compass_runs_called`: runs in which the donor's call (max over subsets of
-#'   mean `gamma` > 0.5) is positive, and `compass_max_gamma`, the mean over runs
-#'   of that maximum;
+#'   mean `gamma` > 0.5) is positive, and `compass_max_gamma_mean`, the mean over
+#'   runs of that maximum;
 #' * `compass_call` (the reported call, that of the first run) and
 #'   `compass_call_unsupported`: `TRUE` when at most half of the runs make the
 #'   reported call, so the reported call is probably the odd one out;
@@ -192,7 +192,11 @@ compass_resolve_controls <- function(x, missing_control) {
 #' A flagged donor needs more `iterations` (or a closer look); an unflagged donor
 #' only shows that these runs agree.
 #'
-#' @param x A `cj_data` (or a `cj_fit`, whose `data` is used).
+#' @param x A `cj_data`, a `cj_fit`, or a cell data frame (with `samples`).
+#' @param markers,samples,gate,transform,control Used only when `x` is a cell
+#'   data frame; see [cj_from_cells()].
+#' @param gate_args List of extra arguments for [cj_gate()] when `x` is a cell
+#'   data frame without a `gate`.
 #' @param category_filter COMPASS category filter; the default is COMPASS's own.
 #' @param verbose Show COMPASS's console output.
 #' @param missing_control What to do with a stimulated sample that has no control
@@ -211,7 +215,8 @@ compass_resolve_controls <- function(x, missing_control) {
 #'   `replications`, `seed`. COMPASS's defaults apply when omitted.
 #' @return A `cj_compass` list with `fits` (named list of `COMPASSResult`),
 #'   `scores` (tidy table with `compass_FS`, `compass_PFS`,
-#'   `compass_response_degree1`, `compass_response_degree2`, `control_source`,
+#'   `compass_response_degree1`, `compass_response_degree2`, `compass_max_gamma`,
+#'   `compass_call_max_gamma`, `control_source`,
 #'   `control_fallback`, `control_shift_check`, and with `n_runs > 1` the
 #'   convergence columns), `groups` (one
 #'   row per COMPASS run with its status), `filters` (what the category filter
@@ -222,27 +227,22 @@ compass_resolve_controls <- function(x, missing_control) {
 #' @export
 #' @examplesIf requireNamespace("COMPASS", quietly = TRUE)
 #' \donttest{
-#' d <- cj_example_draws(n_donor = 4, markers = c("IFNG", "TNF"), visits = "v1",
-#'                       stimulations = "CMV", n_draw = 5)
-#' counts <- t(vapply(seq_len(nrow(d$samples)), function(i)
-#'   rmultinom(1, d$samples$N[i], colMeans(d$p[, i, ]))[, 1], numeric(4)))
-#' storage.mode(counts) <- "integer"
-#' dimnames(counts) <- list(d$samples$sample_id, dimnames(d$p)[[3]])
-#' x <- cytoJointR:::new_cj_data(counts, d$samples, d$contrasts, d$bits)
-#' cc <- cj_compass(x, iterations = 200, replications = 2)
+#' x <- cj_example()
+#' cc <- cj_call_compass(x, iterations = 200, replications = 2)
 #' cc$scores
 #' }
-cj_compass <- function(x, category_filter = COMPASS_DEFAULT_FILTER, verbose = FALSE,
-                       missing_control = c("drop", "donor", "population"),
-                       n_runs = 1L, diagnostics = FALSE, rhat_max = Inf, ...) {
+cj_call_compass <- function(x, category_filter = COMPASS_DEFAULT_FILTER, verbose = FALSE,
+                            missing_control = c("drop", "donor", "population"),
+                            n_runs = 1L, diagnostics = FALSE, rhat_max = Inf, ...,
+                            markers = NULL, samples = NULL, gate = NULL,
+                            transform = NULL, control = "control", gate_args = list()) {
   compass_require()
   missing_control <- match.arg(missing_control)
   n_runs <- compass_n_runs(n_runs, diagnostics)
   dots <- list(...)
   seed0 <- if (is.null(dots[["seed"]])) 100L else dots[["seed"]] # COMPASS's default seed
   dots[["seed"]] <- NULL
-  if (inherits(x, "cj_fit")) x <- x$data
-  if (!inherits(x, "cj_data")) stop("x must be a cj_data or cj_fit", call. = FALSE)
+  x <- do.call(as_cj_data, c(list(x, markers, samples, gate, transform, control), gate_args))
   if (grepl("[&!+*?()\\[\\]{}|^$\\\\]", paste(x$markers, collapse = ""), perl = TRUE))
     stop("COMPASS parses marker names with '&', '!' and a regular expression; ",
          "rename markers to use only letters, digits, '_', '.' or '-'", call. = FALSE)
@@ -385,7 +385,7 @@ cj_compass <- function(x, category_filter = COMPASS_DEFAULT_FILTER, verbose = FA
 #' Calls `plot()` on a native `COMPASSResult`, which draws COMPASS's mean-gamma
 #' heatmap.
 #'
-#' @param x Output of [cj_compass()].
+#' @param x Output of [cj_call_compass()].
 #' @param group Name of a run in `names(x$fits)`; default the first.
 #' @param ... Passed to COMPASS's `plot()` method.
 #' @return What COMPASS's `plot()` returns, invisibly.

@@ -52,6 +52,6 @@ passes is still not calibrated under every donor heterogeneity. The defaults,
 }
 
 \examples{
-d <- cj_example_draws(n_draw = 20)
+d <- cj_fit(cj_example(), method = "dirichlet", n_draws = 20, seed = 1)
 head(cj_score_draws(d))
 }

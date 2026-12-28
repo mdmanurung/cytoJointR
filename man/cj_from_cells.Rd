@@ -11,6 +11,7 @@ cj_from_cells(
   gate = NULL,
   transform = NULL,
   control = "control",
+  thresholds = NULL,
   keep_events = TRUE,
   ...
 )
@@ -32,6 +33,10 @@ given, its transform is used and a \code{transform} here must be \code{NULL}.}
 
 \item{control}{Control labels in \code{samples$condition}; with a \code{gate}, the
 gate's own.}
+
+\item{thresholds}{Optional named numeric vector of manual marker thresholds
+(names equal \code{markers}). When supplied with \code{gate = NULL}, builds a manual
+gate with \code{transform = if (is.null(transform)) "none" else transform}.}
 
 \item{keep_events}{Keep the events for the bootstrap.}
 
@@ -56,7 +61,7 @@ sample and pattern) and \code{ss} (sum of \code{(X - t)^2}). The pattern count \
 pattern it is negative.
 \item \code{gate}: the \code{cj_gate}.
 \item \code{events}: sample index and transformed \code{X} of every event, kept only when
-\code{keep_events = TRUE}. \code{\link[=cj_fluorescence_scores]{cj_fluorescence_scores()}} needs it for the
+\code{keep_events = TRUE}. \code{\link[=cj_scores_intensity]{cj_scores_intensity()}} needs it for the
 cell-level bootstrap. It adds one numeric matrix of events by markers.
 }
 
@@ -66,7 +71,7 @@ to all samples, and \code{sx}, \code{ss} and the stored events are relative to e
 batch's own cut.
 }
 \examples{
-sim <- cj_simulate_cells(donors = 6, cells_per_sample = 300, seed = 1)
+sim <- cj_simulate_cells(n_donors = 6, cells_per_sample = 300, seed = 1)
 samples <- unique(sim$cells[c("sample_id", "donor_id", "condition")])
 samples$visit <- factor("v1")
 samples$parent_population <- "CD4"

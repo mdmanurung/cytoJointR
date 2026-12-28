@@ -1,12 +1,12 @@
 # Hand-built data: 40 donors, visits pre and post, one stimulation. Positive cells sit in
 # the IFNG-only pattern. The first `n_resp` donors respond at post; the rest do not.
-mimosa2_data <- function(n_donor = 40, n_resp = 20, N = 20000L, seed = 3) {
+mimosa2_data <- function(n_donors = 40, n_resp = 20, N = 20000L, seed = 3) {
   set.seed(seed)
-  bits <- cj_bits(c("IFNG", "TNF"))
+  bits <- cytoJointR:::cj_bits(c("IFNG", "TNF"))
   lab <- pattern_labels(bits)
   ifng_only <- which(bits[, "IFNG"] == 1L & bits[, "TNF"] == 0L)
   neg <- which(rowSums(bits) == 0L)
-  donors <- sprintf("D%02d", seq_len(n_donor))
+  donors <- sprintf("D%02d", seq_len(n_donors))
   samples <- expand.grid(condition = c("control", "CMV"), visit = c("pre", "post"), donor_id = donors,
                          stringsAsFactors = FALSE)
   samples$visit <- factor(samples$visit, levels = c("pre", "post"))

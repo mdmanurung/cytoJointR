@@ -41,7 +41,8 @@ observed donors only, not a new donor. A draw where any contributing donor
 failed is counted as failed.
 }
 \examples{
-d <- cj_example_draws(n_draw = 50)
+sim <- cj_simulate_counts(n_donors = 4, visits = c("v1", "v2"), seed = 1)
+d <- cj_fit(sim$data, method = "dirichlet", n_draws = 50, seed = 1)
 eps <- c(RMS = 0.005, poly_absolute = 0.005, poly_marginal = 0.005, CPS = 0.02,
          CCS = 0.005, breadth = 0.05, marker_magnitude = 0.005)
 vc <- cj_visit_change(d, eps, from = "v1", to = "v2")

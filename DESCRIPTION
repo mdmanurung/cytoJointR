@@ -8,9 +8,11 @@ Description: Donor-paired Bayesian and empirical-Bayes inference on
     Boolean marker patterns within donors, relative to each donor's matched
     control sample, across stimulations and visits, and derives signed net
     scores (magnitude, polyfunctionality, breadth) and fluorescence-intensity
-    decompositions from aligned draws. Includes a descriptive layer, an adapter
-    to 'COMPASS', and native MIT implementations of baseline-adjusted MIMOSA2
-    and MIMOSA-like single-visit positivity models.
+    decompositions from aligned draws. Includes fast subset-level
+    empirical-Bayes polyfunctionality calling with mirrored-negative null
+    calibration, a descriptive layer, an adapter to 'COMPASS', and native MIT
+    implementations of baseline-adjusted MIMOSA2 (single-subset and
+    multi-subset) and MIMOSA-like single-visit positivity models.
 URL: https://github.com/mdmanurung/cytoJointR
 BugReports: https://github.com/mdmanurung/cytoJointR/issues
 License: MIT + file LICENSE
@@ -30,7 +32,6 @@ Suggests:
     flowWorkspaceData,
     knitr,
     openCyto,
-    polyICSFlow,
     rmarkdown,
     testthat (>= 3.0.0),
     withr

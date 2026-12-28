@@ -8,8 +8,8 @@
 # (a stale handle is possible); use a lock file if NFS races are ever seen.
 m1_compile <- function() {
   if (!requireNamespace("cmdstanr", quietly = TRUE))
-    stop("cmdstanr is required for cj_fit(); install from https://stan-dev.r-universe.dev ",
-         "or use cj_fit_dirichlet_eb() for Stan-free empirical-Bayes fits", call. = FALSE)
+    stop("cmdstanr is required for cj_fit(method = \"stan\"); install from https://stan-dev.r-universe.dev ",
+         "or use the default cj_fit(method = \"eb\") for Stan-free empirical-Bayes fits", call. = FALSE)
   stan <- system.file("stan", "m1.stan", package = "cytoJointR")
   dir <- tools::R_user_dir("cytoJointR", "cache")
   dir.create(dir, recursive = TRUE, showWarnings = FALSE)
@@ -39,86 +39,121 @@ m1_stan_data <- function(d, counts, pr) {
        inv_phi_sd = pr$inv_phi_sd)
 }
 
-#' Fit the M1 count model
+#' Fit the count model (empirical-Bayes, Stan HMC, or conjugate Dirichlet)
 #'
-#' Bayesian donor-paired log-linear model of exact marker-pattern counts, fitted
-#' by HMC in Stan. Marker `j` has natural parameter
+#' Estimates per-sample posterior pattern probabilities on exact Boolean marker
+#' counts using one of three backends selected by `method`:
+#' - `"eb"` (default): Stan-free empirical-Bayes pooled conjugate model (`c0eb`),
+#'   pooling donors on the any-positive scale via marginal maximum likelihood and
+#'   using `Dirichlet(a0 + counts)` within positive patterns. Fast (seconds) and
+#'   returns a `cj_draws` object.
+#' - `"stan"`: Bayesian donor-paired log-linear hierarchical model fitted by HMC
+#'   in Stan (`model = "m1dm"` or `"m1"`; requires `cmdstanr`). Returns a `cj_fit`
+#'   object.
+#' - `"dirichlet"`: unpooled conjugate `Dirichlet(a0 + counts)` per sample (`c0`),
+#'   Stan-free. Returns a `cj_draws` object.
+#'
+#' For `method = "stan"`, marker `j` has natural parameter
 #' `a_sj = alpha_j + fixed effects + b_i + r_im + u_iv`; pairwise interactions are
 #' `theta0 + delta_m`. Donor effects `(b_i, r_i1..r_iM)` are multivariate normal
 #' with LKJ(2) correlation; `u_iv` is a donor-by-visit basal deviation. All effects
 #' have unit loadings across markers and are noncentered. A stimulated sample
 #' enters the likelihood even when its visit has no control sample.
 #'
-#' `model = "m1dm"` (default) adds a sample-level residual: counts are
-#' Dirichlet-multinomial, `y_s ~ DM(phi * mu_s)` with `mu_s = softmax(eta_s)` and
-#' `inv_phi = 1 / phi ~ half-normal(0, inv_phi_sd)`. As `inv_phi -> 0` this is
-#' `model = "m1"`, the multinomial model with no sample residual; keep it for
-#' ablation.
+#' `model = "m1dm"` (default for `method = "stan"`) adds a sample-level residual:
+#' counts are Dirichlet-multinomial, `y_s ~ DM(phi * mu_s)` with
+#' `mu_s = softmax(eta_s)` and `inv_phi = 1 / phi ~ half-normal(0, inv_phi_sd)`.
+#' As `inv_phi -> 0` this is `model = "m1"`, the multinomial model with no sample
+#' residual; keep it for ablation.
 #'
-#' Why `"m1dm"` is the default: in the 2026-11-02 benchmark (545 replicates, 18
-#' cells) the pre-registered rule found no calibrated model, so the choice is post
-#' hoc. `"m1"` under-covers (CPS 0.24 to 0.79 in cells it failed), while `"m1dm"`
-#' errs the other way in the cells it fails (CPS over-covers), and covers CPS at
-#' 0.81 to 0.84 under marker-specific donor heterogeneity. Both keep RMS coverage
-#' inside the band in every cell. See ADR 0002
-#' (<https://github.com/mdmanurung/cytoJointR/blob/main/docs/adr/0002-default-model-m1dm.md>). CCS is
-#' experimental under either model, because no model covered it under donor
+#' Why `"m1dm"` is the Stan default: in the 2026-11-02 benchmark (545 replicates,
+#' 18 cells) the pre-registered rule found no calibrated model, so the choice is
+#' post hoc. `"m1"` under-covers (CPS 0.24 to 0.79 in cells it failed), while
+#' `"m1dm"` errs the other way in the cells it fails (CPS over-covers), and covers
+#' CPS at 0.81 to 0.84 under marker-specific donor heterogeneity. Both keep RMS
+#' coverage inside the band in every cell. See ADR 0002
+#' (<https://github.com/mdmanurung/cytoJointR/blob/main/docs/adr/0002-default-model-m1dm.md>).
+#' CCS is experimental under every model, because no model covered it under donor
 #' heterogeneity.
 #'
-#' Two kinds of probability are available. `level = "sample"` (default) returns the
-#' realised sample probabilities `p_s | y_s ~ Dirichlet(phi * mu_s + y_s)` in
-#' `fit$draws`. `level = "structured"` returns `mu_s` there. Both are always kept:
-#' `fit$draws_sample` and `fit$draws_structured`, and `fit$draws` points at the one
-#' you chose. For `model = "m1"` they are identical.
+#' For `method = "stan"`, two kinds of probability are available.
+#' `draw_level = "sample"` (default) returns the realised sample probabilities
+#' `p_s | y_s ~ Dirichlet(phi * mu_s + y_s)` in `fit$draws`.
+#' `draw_level = "structured"` returns `mu_s` there. Both are always kept:
+#' `fit$draws_sample` and `fit$draws_structured`, and `fit$draws` points at the
+#' one you chose. For `model = "m1"` they are identical.
 #'
 #' @param x A `cj_data` object.
-#' @param model `"m1dm"` (Dirichlet-multinomial sample residual) or `"m1"` (exact
-#'   multinomial; draws are identical to the version before `"m1dm"` existed).
-#' @param level Which probabilities go in `fit$draws`: `"sample"` or `"structured"`.
-#' @param chains,iter_warmup,iter_sampling,seed Passed to CmdStan.
-#' @param priors Named list that overrides [cj_default_priors()]. The defaults are
-#'   illustrative smoke-test values, not validated, except `inv_phi_sd`, which comes
-#'   from a prior-predictive check (see `?cj_default_priors`).
-#' @param donor_visit Include the donor-by-visit deviation `u_iv` (set `FALSE` for
-#'   the ablation). Ignored, with a message, when the data hold one visit.
-#' @param donor_effects Include donor effects `(b_i, r_im)`; `FALSE` gives a
-#'   fixed-effects-only model.
-#' @param centered Sample donor effects `(b, r)` and `u` on their natural scale
-#'   instead of the noncentered default. Both give the same posterior. With many
-#'   cells per sample (data-dominated donors) the noncentered form needs very small
-#'   steps; in a J = 3, 24-donor, 10 000-cell benchmark the centered form with a dense
-#'   metric (set automatically) took about a quarter of the time. But the centered
-#'   form funnels when any donor variance is near zero: in the 2026-11-02 pilot,
-#'   null and dependence-only truths (no donor variation in the induced effect) gave
-#'   R-hat up to 1.4 and bulk ESS below 30, and fitting `donor_visit = TRUE` to data
-#'   without donor-by-visit variation gave R-hat 1.23. `FALSE` (default) is the safe
-#'   choice; use `TRUE` only as a speed option when donor variation is clearly present.
-#' @param ... Passed to the CmdStanModel `$sample()` method (for example
-#'   `adapt_delta`). Defaults: `refresh = 0`, `parallel_chains = min(chains, 4)`,
-#'   `metric = "dense_e"` if `centered` else `"diag_e"`, `sig_figs = 18` (so probabilities sum to one to machine precision).
-#' @return A `cj_fit`. `$draws$p` holds probabilities for every sample
-#'   (`draw_kind = "in_sample_donor_conditional"`), `$design` the design and
-#'   parameter map, `$diagnostics` R-hat, ESS, divergences, treedepth and E-BFMI,
-#'   `$engine_fit` the CmdStanMCMC object (with `log_lik` per sample for LOO).
+#' @param method Inference backend: `"eb"` (default, fast Stan-free empirical-Bayes
+#'   Dirichlet model `c0eb`), `"stan"` (hierarchical HMC count model `m1dm` or
+#'   `m1`; requires `cmdstanr`), or `"dirichlet"` (unpooled conjugate Dirichlet
+#'   `c0`, Stan-free).
+#' @param model For `method = "stan"`: `"m1dm"` (Dirichlet-multinomial sample
+#'   residual) or `"m1"` (exact multinomial).
+#' @param chains,iter_warmup,iter_sampling Passed to CmdStan (`method = "stan"`).
+#' @param seed Random seed used by all backends.
+#' @param priors Named list that overrides [cj_default_priors()] (`method = "stan"`).
+#'   See `?cj_default_priors`.
+#' @param donor_visit Include the donor-by-visit deviation `u_iv` (`method = "stan"`).
+#'   Ignored, with a message, when the data hold one visit.
+#' @param donor_effects Include donor effects `(b_i, r_im)` (`method = "stan"`);
+#'   `FALSE` gives a fixed-effects-only model.
+#' @param centered For `method = "stan"`: sample donor effects `(b, r)` and `u` on
+#'   their natural scale instead of the noncentered default. Both give the same
+#'   posterior. With many cells per sample (data-dominated donors) the noncentered
+#'   form needs very small steps; in a J = 3, 24-donor, 10 000-cell benchmark the
+#'   centered form with a dense metric (set automatically) took about a quarter of
+#'   the time. But the centered form funnels when any donor variance is near zero:
+#'   in the 2026-11-02 pilot, null and dependence-only truths (no donor variation
+#'   in the induced effect) gave R-hat up to 1.4 and bulk ESS below 30, and fitting
+#'   `donor_visit = TRUE` to data without donor-by-visit variation gave R-hat 1.23.
+#'   `FALSE` (default) is the safe choice; use `TRUE` only as a speed option when
+#'   donor variation is clearly present.
+#' @param draw_level For `method = "stan"`: `"sample"` (default) returns
+#'   realised sample probabilities `p_s | y_s`; `"structured"` returns
+#'   model-level `mu_s = softmax(eta_s)`.
+#' @param n_draws Number of posterior draws for `method = "eb"` or `"dirichlet"`
+#'   (default `4000L`).
+#' @param a0 Dirichlet concentration for `method = "eb"` or `"dirichlet"`
+#'   (default `0.5`).
+#' @param ... Extra arguments passed to the backend: for `method = "eb"`,
+#'   optional hyperparameters (`pool_patterns`, `sd_min`, `null_mass`,
+#'   `min_blocks`); for `method = "stan"`, passed to CmdStanModel's `$sample()`
+#'   method (for example `adapt_delta`; defaults: `refresh = 0`,
+#'   `parallel_chains = min(chains, 4)`, `metric = "dense_e"` if `centered` else
+#'   `"diag_e"`, `sig_figs = 18`).
+#' @return For `method = "eb"` or `"dirichlet"`, a `cj_draws` object ready for
+#'   [cj_scores()], [cj_scores_markers()], [cj_scores_patterns()], and
+#'   [cj_visit_change()]. For `method = "stan"`, a `cj_fit` whose `$draws$p`
+#'   holds probabilities for every sample (`draw_kind = "in_sample_donor_conditional"`),
+#'   `$design` the design and parameter map, `$diagnostics` R-hat, ESS,
+#'   divergences, treedepth and E-BFMI, and `$engine_fit` the `CmdStanMCMC`
+#'   object (with `log_lik` per sample for LOO).
 #' @examples
-#' \donttest{
-#' sim <- cj_simulate_counts(n_donors = 6, seed = 1)
-#' fit <- cj_fit(sim$data, chains = 2, iter_warmup = 300, iter_sampling = 300, seed = 1)
+#' sim <- cj_simulate_counts(n_donors = 8, seed = 1)
+#' draws <- cj_fit(sim$data, n_draws = 200, seed = 1)
+#' eps <- c(RMS = 0.005, poly_absolute = 0.005, poly_marginal = 0.005, CPS = 0.02,
+#'          CCS = 0.005, breadth = 0.05, marker_magnitude = 0.005)
+#' head(cj_scores(draws, eps))
+#' \dontrun{
+#' fit <- cj_fit(sim$data, method = "stan", chains = 2,
+#'               iter_warmup = 300, iter_sampling = 300, seed = 1)
 #' summary(fit)
 #' }
-#' @param draw_level `"sample"` (default) returns realised sample probabilities
-#'   `p_s | y_s`; `"structured"` returns model-level `mu_s = softmax(eta_s)`.
-#' @param level Deprecated alias for `draw_level` (kept for backwards
-#'   compatibility; `level` is reserved for interval probability in score
-#'   functions).
 #' @export
-cj_fit <- function(x, model = c("m1dm", "m1"), chains = 4L, iter_warmup = 1000L,
-                   iter_sampling = 1000L, seed = 1L, priors = list(), donor_visit = TRUE,
-                   donor_effects = TRUE, centered = FALSE,
-                   draw_level = c("sample", "structured"), level = NULL, ...) {
+cj_fit <- function(x, method = c("eb", "stan", "dirichlet"), model = c("m1dm", "m1"),
+                   chains = 4L, iter_warmup = 1000L, iter_sampling = 1000L, seed = 1L,
+                   priors = list(), donor_visit = TRUE, donor_effects = TRUE,
+                   centered = FALSE, draw_level = c("sample", "structured"),
+                   n_draws = 4000L, a0 = 0.5, ...) {
   stopifnot(inherits(x, "cj_data"))
+  method <- match.arg(method)
+  if (method == "eb")
+    return(cj_fit_dirichlet_eb(x, a0 = a0, n_draws = n_draws, seed = seed, ...))
+  if (method == "dirichlet")
+    return(cj_fit_dirichlet(x, a0 = a0, n_draws = n_draws, seed = seed))
   model <- match.arg(model)
-  level <- if (!is.null(level)) match.arg(level, c("sample", "structured")) else match.arg(draw_level)
+  level <- match.arg(draw_level)
   d <- cj_design(x, donor_effects, donor_visit, centered, overdispersed = model == "m1dm")
   pr <- cj_resolve_priors(priors, d)
   # cmdstanr names CSVs from the global RNG and the minute, so two fits that start from the

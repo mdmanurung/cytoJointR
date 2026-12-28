@@ -57,3 +57,4 @@ fixed-scale standardization. Nonfinite draws are rejected rather than
 silently dropped. Supplied fluorescence values must be expected positive
 gate excess, not untruncated Gaussian locations.
 }
+\keyword{internal}

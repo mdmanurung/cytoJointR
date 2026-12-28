@@ -36,7 +36,7 @@ the long \code{cells} format that \code{\link[=cj_gate]{cj_gate()}}, \code{\link
 \strong{The files must hold the parent population only} (for example CD4 T cells
 exported from FlowJo), because \code{cj_from_cells()} treats every event as a
 parent event. For ungated files, gate the parent first (for example with an
-openCyto template on a GatingSet) and use \code{\link[=cj_cells_from_gatingset]{cj_cells_from_gatingset()}}.
+openCyto template on a GatingSet) and use \code{\link[=cj_read_gatingset]{cj_read_gatingset()}}.
 
 Values are compensated but not transformed; choose the transform in
 \code{\link[=cj_gate]{cj_gate()}} (for example \verb{transform = "asinh", cofactor = "auto"}).

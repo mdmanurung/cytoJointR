@@ -24,15 +24,15 @@ the numbers differ and why.
 
 | Tool | Feature | cytoJointR counterpart | Status |
 |---|---|---|---|
-| COMPASS | Functionality score (FS) | `cj_compass()` returns native `compass_FS`; own signed scores: `cj_scores()` (`RMS`, `CPS`, `CCS`, ...) | adapter and own model |
-| COMPASS | Polyfunctionality score (PFS) | `cj_compass()` returns native `compass_PFS`; own: `poly_absolute`, `poly_marginal`, `breadth` | adapter and own model |
-| COMPASS | `Response()` | `cj_compass()` returns `compass_response_degree1` and `compass_response_degree2`; own: `p_positive` per pattern from `cj_patterns()` | adapter and own model |
+| COMPASS | Functionality score (FS) | `cj_call_compass()` returns native `compass_FS`; fast pure-MIT EB: `cj_call_poly()` (`poly_FS`); signed scores: `cj_scores()` (`RMS`, `CPS`, `CCS`, ...) | adapter and own models |
+| COMPASS | Polyfunctionality score (PFS) | `cj_call_compass()` returns native `compass_PFS`; fast pure-MIT EB: `cj_call_poly()` (`poly_PFS`) and baseline-adjusted `cj_call_mimosa2(positive = "all")` (`mimosa2_PFS`); own: `poly_absolute`, `poly_marginal`, `breadth` | adapter and own models |
+| COMPASS | `Response()` | `cj_call_compass()` returns `compass_response_degree1` and `compass_response_degree2`; own: `p_positive` per pattern from `cj_scores_patterns()` | adapter and own model |
 | COMPASS | Mean-gamma heatmap | `cj_plot_compass()` draws COMPASS's own; own: `cj_plot_response_heatmap()` | adapter and own plot |
-| COMPASS | Posterior differences | `COMPASS::PosteriorDiff()` works on `cj_compass()$fits`; own: `cj_scores()` and `cj_visit_change()` give signed draws-based differences | adapter (not wrapped) and own model |
-| COMPASS | Category filters | `cj_compass(category_filter=)` applies COMPASS's default and reports what it removed in `$filters` | adapter |
+| COMPASS | Posterior differences | `COMPASS::PosteriorDiff()` works on `cj_call_compass()$fits`; own: `cj_scores()` and `cj_visit_change()` give signed draws-based differences | adapter (not wrapped) and own model |
+| COMPASS | Category filters | `cj_call_compass(category_filter=)` applies COMPASS's default and reports what it removed in `$filters` | adapter |
 | COMPASS | `GatingSet` input | `cj_from_gatingset()`; **not verified**, see below | unverified |
 | COMPASS | Shiny app | none | deferred |
-| polyICSFlow | Marker positivity | `cj_from_events(thresholds=)` and `cj_plot_pattern_scatter()` | own |
+| polyICSFlow | Marker positivity | `cj_from_cells(thresholds=)` and `cj_plot_pattern_scatter()` | own |
 | polyICSFlow | `MarkerComb` table | `cj_from_polyicsflow()` reads `extractCellCounts()` output | adapter (tested on a hand-built table only) |
 | polyICSFlow | Background-subtracted percentages | `cj_describe()$patterns$net_percent` (signed) and `net_percent_display` (clipped) | own |
 | polyICSFlow | Heatmap | `cj_plot_pattern_heatmap()` | own |
@@ -45,7 +45,7 @@ Two limits on that table.
 * `cj_from_gatingset()` is unverified. `flowWorkspace` segfaults on the
   development host, even after rebuilding its dependency chain from source,
   so the function has never run. Use `cj_from_counts()` or
-  `cj_from_events()` if you can export counts or events yourself.
+  `cj_from_cells()` if you can export counts or events yourself.
 
 ## Where the numbers differ
 
@@ -84,13 +84,13 @@ does not.
 
 ## COMPASS through the adapter
 
-`cj_compass()` runs one `COMPASS::SimpleCOMPASS()` per stimulation, visit and
+`cj_call_compass()` runs one `COMPASS::SimpleCOMPASS()` per stimulation, visit and
 parent population. The chunk runs only when COMPASS is installed
 (`r if (has_compass) "it is" else "it is not"` here).
 
 ```{r compass, eval = has_compass, message = FALSE}
 # COMPASS warns that it cannot infer the marker count after its category filter.
-cc <- suppressWarnings(cj_compass(x, iterations = 300, replications = 2, seed = 1))
+cc <- suppressWarnings(cj_call_compass(x, iterations = 300, replications = 2, seed = 1))
 head(cc$scores)
 cc$filters[, c("group", "n_patterns", "n_removed", "removed")]
 ```
@@ -107,7 +107,7 @@ Side by side with the signed score of the same contrast, when CmdStan is
 also available:
 
 ```{r compare, eval = has_compass && has_stan, message = FALSE}
-fit <- cj_fit(x, centered = TRUE, chains = 4, iter_warmup = 500, iter_sampling = 500,
+fit <- cj_fit(x, method = "stan", centered = TRUE, chains = 4, iter_warmup = 500, iter_sampling = 500,
               seed = 1, adapt_delta = 0.95, show_messages = FALSE)
 eps <- c(RMS = 0.005, poly_absolute = 0.005, poly_marginal = 0.005, CPS = 0.02,
          CCS = 0.005, breadth = 0.05, marker_magnitude = 0.005)

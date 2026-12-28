@@ -1,10 +1,10 @@
-test_that("cj_compass runs real COMPASS and returns native results", {
+test_that("cj_call_compass runs real COMPASS and returns native results", {
   skip_if_not_installed("COMPASS")
-  d <- cj_example_draws(n_donor = 6, n_draw = 5, markers = c("IFNG", "TNF", "IL2"),
+  d <- cytoJointR:::cj_example_draws(n_donors = 6, n_draws = 5, markers = c("IFNG", "TNF", "IL2"),
                         visits = "v1", stimulations = c("CMV", "SEB"),
                         missing_control = "D6_v1_CD4_SEB")
   x <- example_data(d)
-  cc <- cj_compass(x, iterations = 200, replications = 2)
+  cc <- cj_call_compass(x, iterations = 200, replications = 2)
   expect_s3_class(cc, "cj_compass")
   expect_true(all(vapply(cc$fits, inherits, TRUE, "COMPASSResult")))
   # COMPASS's own pattern-name format, null pattern last.
@@ -45,7 +45,7 @@ test_that("cj_compass runs real COMPASS and returns native results", {
 # D3 has no control at any visit.
 mc_data <- function() {
   miss <- c("D1_v2_CD4_CMV", "D2_v3_CD4_CMV", "D3_v1_CD4_CMV", "D3_v2_CD4_CMV", "D3_v3_CD4_CMV")
-  d <- cj_example_draws(n_donor = 6, n_draw = 5, markers = c("IFNG", "TNF", "IL2"),
+  d <- cytoJointR:::cj_example_draws(n_donors = 6, n_draws = 5, markers = c("IFNG", "TNF", "IL2"),
                         visits = c("v1", "v2", "v3"), stimulations = "CMV",
                         missing_control = miss)
   x <- example_data(d)
@@ -58,17 +58,17 @@ mc_data <- function() {
 test_that("missing_control = 'drop' is the default and keeps the old behaviour", {
   skip_if_not_installed("COMPASS")
   x <- mc_data()
-  cc <- cj_compass(x, iterations = 100, replications = 2)
+  cc <- cj_call_compass(x, iterations = 100, replications = 2)
   expect_equal(nrow(cc$excluded), 5)
   expect_true(all(cc$scores$control_source == "paired"))
   expect_false(any(cc$scores$donor_id == "D3"))
-  expect_no_message(cj_compass(x, iterations = 100, replications = 2, missing_control = "drop"))
+  expect_no_message(cj_call_compass(x, iterations = 100, replications = 2, missing_control = "drop"))
 })
 
 test_that("'population' runs a zero control row and labels it", {
   skip_if_not_installed("COMPASS")
   x <- mc_data()
-  expect_message(cc <- cj_compass(x, missing_control = "population", iterations = 100,
+  expect_message(cc <- cj_call_compass(x, missing_control = "population", iterations = 100,
                                   replications = 2), "5 of 18 contrast")
   expect_equal(nrow(cc$excluded), 0)
   expect_equal(sum(cc$scores$control_source == "population"), 5)
@@ -89,7 +89,7 @@ test_that("'population' runs a zero control row and labels it", {
 test_that("'donor' borrows the nearest other visit, ties to the earlier, and falls back", {
   skip_if_not_installed("COMPASS")
   x <- mc_data()
-  cc <- suppressMessages(cj_compass(x, missing_control = "donor", iterations = 100, replications = 2))
+  cc <- suppressMessages(cj_call_compass(x, missing_control = "donor", iterations = 100, replications = 2))
   src <- function(id) cc$scores$control_source[cc$scores$contrast_id == id]
   expect_equal(src("D1_v2_CD4_CMV"), "donor_visit:v1")   # v1 and v3 tie
   expect_equal(src("D2_v3_CD4_CMV"), "donor_visit:v2")
@@ -103,14 +103,14 @@ test_that("'donor' borrows the nearest other visit, ties to the earlier, and fal
   expect_equal(unname(rowSums(f$data$n_u)["D1"]), sum(n1))
   names(n1) <- cytoJointR:::compass_pattern_names(x$bits)   # counts columns follow bits rows
   expect_equal(unname(f$data$n_u["D1", ]), unname(n1[colnames(f$data$n_u)]))
-  expect_message(cj_compass(x, missing_control = "donor", iterations = 100, replications = 2),
+  expect_message(cj_call_compass(x, missing_control = "donor", iterations = 100, replications = 2),
                  "against the population control \\(3 of them a fallback")
 })
 
 test_that("the category filter ignores zero-control rows", {
   skip_if_not_installed("COMPASS")
   x <- mc_data()
-  ps <- suppressMessages(cj_compass(x, missing_control = "population", iterations = 100, replications = 2))
+  ps <- suppressMessages(cj_call_compass(x, missing_control = "population", iterations = 100, replications = 2))
   # Default filter reads stimulated counts only: same removals as on the stimulated matrix.
   s <- x$contrasts$stim_sample_id[x$contrasts$visit == "v2"]
   keep <- COMPASS_DEFAULT_FILTER(x$counts[s, ])
@@ -129,7 +129,7 @@ test_that("a run with no control in any donor is excluded with a reason", {
   skip_if_not_installed("COMPASS")
   x <- mc_data()
   x$contrasts$control_sample_id[x$contrasts$visit == "v1"] <- NA
-  cc <- suppressMessages(cj_compass(x, missing_control = "population", iterations = 100, replications = 2))
+  cc <- suppressMessages(cj_call_compass(x, missing_control = "population", iterations = 100, replications = 2))
   expect_equal(sum(cc$excluded$visit == "v1"), 6)
   expect_match(cc$excluded$reason[1], "no donor")
   expect_false(any(cc$scores$visit == "v1"))
@@ -139,19 +139,19 @@ test_that("missing_control options say they are experimental, once per call, wit
   skip_if_not_installed("COMPASS")
   x <- mc_data()
   m <- testthat::capture_messages(
-    cj_compass(x, missing_control = "population", iterations = 100, replications = 2))
+    cj_call_compass(x, missing_control = "population", iterations = 100, replications = 2))
   expect_equal(sum(grepl("experimental", m)), 1)
   expect_true(any(grepl("0.19 to 0.39", m)))
   m <- testthat::capture_messages(suppressWarnings(
-    cj_compass(x, missing_control = "donor", iterations = 100, replications = 2)))
+    cj_call_compass(x, missing_control = "donor", iterations = 100, replications = 2)))
   expect_equal(sum(grepl("experimental", m)), 1)
   expect_true(any(grepl("0.81 to 0.94", m)))
   expect_no_match(testthat::capture_messages(
-    cj_compass(x, iterations = 100, replications = 2)), "experimental")
+    cj_call_compass(x, iterations = 100, replications = 2)), "experimental")
 })
 
 test_that("compass_shift_check separates a large background difference from none", {
-  bits <- cj_bits(c("A", "B"))
+  bits <- cytoJointR:::cj_bits(c("A", "B"))
   null <- which(rowSums(bits) == 0)
   mk <- function(frac_pos, n = 50000) {
     v <- rep(0L, nrow(bits)); v[-null] <- as.integer(round(n * frac_pos / 3)); v[null] <- n - sum(v); v
@@ -169,7 +169,7 @@ test_that("control_shift_check is set and warns when the donor's controls differ
   null <- which(rowSums(x$bits) == 0)
   # D1 lacks the v2 control. Same background at v1 and v3: ok. D2 lacks v3 and has v1, v2.
   expect_no_warning(cc <- suppressMessages(
-    cj_compass(x, missing_control = "donor", iterations = 100, replications = 2)))
+    cj_call_compass(x, missing_control = "donor", iterations = 100, replications = 2)))
   chk <- function(cc, id) cc$scores$control_shift_check[cc$scores$contrast_id == id]
   expect_equal(chk(cc, "D1_v2_CD4_CMV"), "ok")
   expect_true(is.na(chk(cc, "D4_v1_CD4_CMV")))
@@ -180,7 +180,7 @@ test_that("control_shift_check is set and warns when the donor's controls differ
   y$counts[r, null] <- y$counts[r, null] - moved
   y$counts[r, setdiff(seq_len(ncol(y$counts)), null)[1]] <- y$counts[r, setdiff(seq_len(ncol(y$counts)), null)[1]] + moved
   expect_warning(cc <- suppressMessages(
-    cj_compass(y, missing_control = "donor", iterations = 100, replications = 2)), "control_shift_check")
+    cj_call_compass(y, missing_control = "donor", iterations = 100, replications = 2)), "control_shift_check")
   expect_equal(chk(cc, "D1_v2_CD4_CMV"), "differs")
   # D2 lacks v3 and has v1, v2: untestable would need one control; D3 has none and is not checked.
   expect_true(is.na(chk(cc, "D3_v1_CD4_CMV")))
@@ -192,7 +192,7 @@ test_that("'donor' skips an empty control instead of failing", {
   # D2 lacks its v3 control; empty its v1 control so only v2 is usable.
   x$counts["D2_v1_control", ] <- 0L
   cc <- suppressWarnings(suppressMessages(
-    cj_compass(x, missing_control = "donor", iterations = 100, replications = 2)))
+    cj_call_compass(x, missing_control = "donor", iterations = 100, replications = 2)))
   expect_equal(cc$scores$control_source[cc$scores$contrast_id == "D2_v3_CD4_CMV"], "donor_visit:v2")
   expect_equal(cc$scores$control_shift_check[cc$scores$contrast_id == "D2_v3_CD4_CMV"], "untestable")
 })

@@ -8,13 +8,17 @@ BASELINE_AGREEMENT_LEVELS <- c("both", "pre_existing", "compass_only", "mimosa2_
 #'
 #' One row per donor, stimulation, parent population and follow-up visit. Each
 #' row has COMPASS at the baseline visit and at the follow-up visit (FS, PFS,
-#' response probability and call) and the MIMOSA2 call of [cj_mimosa2()], which
+#' response probability and call) and the MIMOSA2 call of [cj_call_mimosa2()], which
 #' asks whether the stimulated-minus-control signal rose from baseline.
 #'
 #' @details
-#' The COMPASS call is `compass_response_degree1 > response_threshold`, as in
-#' [cj_compass_report()]. `agreement` compares it at the follow-up visit with
-#' `mimosa2_response`:
+#' The COMPASS call driving `agreement` is `compass_call_max_gamma` (max mean
+#' gamma across non-null subsets > `response_threshold`, falling back to
+#' `compass_call_response` when `compass_max_gamma` is absent), as in
+#' [cj_report_compass()]. Both `compass_call_max_gamma` (aliased as
+#' `compass_call`) and `compass_call_response` (`compass_response_degree1 >
+#' response_threshold`) are kept in separate columns. `agreement` compares the
+#' follow-up call with `mimosa2_response`:
 #' * `"both"`: both call a response.
 #' * `"pre_existing"`: COMPASS calls a response at the follow-up visit and at
 #'   baseline, and MIMOSA2 does not. The response was there before; it did not
@@ -30,30 +34,33 @@ BASELINE_AGREEMENT_LEVELS <- c("both", "pre_existing", "compass_only", "mimosa2_
 #'   from `"compass_only"`.
 #'
 #' COMPASS sees every Boolean subset; MIMOSA2 sees one count (`positive` in
-#' [cj_mimosa2()]). A `"compass_only"` row can be a response in a subset that
+#' [cj_call_mimosa2()]). A `"compass_only"` row can be a response in a subset that
 #' the MIMOSA2 count dilutes.
 #'
 #' @param x A `cj_data` (or a `cj_fit`, whose data is used).
-#' @param compass A [cj_compass()] result for `x`. `NULL` runs
-#'   `cj_compass(x, ...)` with `compass_args`.
-#' @param mimosa2 A [cj_mimosa2()] result for `x`. `NULL` runs
-#'   `cj_mimosa2(x, ...)` with `mimosa2_args`.
+#' @param compass A [cj_call_compass()] result for `x`. `NULL` runs
+#'   `cj_call_compass(x, ...)` with `compass_args`.
+#' @param mimosa2 A [cj_call_mimosa2()] result for `x`. `NULL` runs
+#'   `cj_call_mimosa2(x, ...)` with `mimosa2_args`.
 #' @param response_threshold COMPASS response probability above which a donor
-#'   is called, as in [cj_compass_report()].
+#'   is called, as in [cj_report_compass()].
 #' @param compass_args,mimosa2_args Lists of arguments for the two runs when
 #'   `compass` or `mimosa2` is `NULL`.
 #' @return A data frame: the keys, `baseline_visit`, `compass_FS_baseline`,
 #'   `compass_PFS_baseline`, `compass_response_baseline`,
-#'   `compass_call_baseline`, the same four with `_followup`, MIMOSA2's
-#'   `delta`, `mimosa2_p_response`, `mimosa2_fdr`, `mimosa2_response`, `control_source` (`"paired"` or `"marginal: ..."`;
-#'   `NA` for a donor MIMOSA2 left out), and `agreement` (a factor with the levels above).
+#'   `compass_max_gamma_baseline`, `compass_control_source_baseline`,
+#'   `compass_call_response_baseline`, `compass_call_max_gamma_baseline`,
+#'   `compass_call_baseline`, the same eight with `_followup`, MIMOSA2's
+#'   `delta`, `mimosa2_p_response`, `mimosa2_fdr`, `mimosa2_response`,
+#'   `control_source` (`"paired"` or `"marginal: ..."`; `NA` for a donor MIMOSA2
+#'   left out), and `agreement` (a factor with the levels above).
 #' @export
-cj_baseline_report <- function(x, compass = NULL, mimosa2 = NULL, response_threshold = 0.5,
+cj_report_baseline <- function(x, compass = NULL, mimosa2 = NULL, response_threshold = 0.5,
                                compass_args = list(), mimosa2_args = list()) {
   if (inherits(x, "cj_fit")) x <- x$data
   if (!inherits(x, "cj_data")) stop("x must be a cj_data or cj_fit", call. = FALSE)
-  if (is.null(mimosa2)) mimosa2 <- do.call(cj_mimosa2, c(list(x), mimosa2_args))
-  if (is.null(compass)) compass <- do.call(cj_compass, c(list(x), compass_args))
+  if (is.null(mimosa2)) mimosa2 <- do.call(cj_call_mimosa2, c(list(x), mimosa2_args))
+  if (is.null(compass)) compass <- do.call(cj_call_compass, c(list(x), compass_args))
   baseline <- if (!is.null(mimosa2_args$baseline_visit)) mimosa2_args$baseline_visit else
     if (NROW(mimosa2$scores)) mimosa2$scores$baseline_visit[1] else levels(x$samples$visit)[1]
 

@@ -24,7 +24,7 @@
 #'   `phi` in `param_map`). `cj_fit()` sets it from its `model` argument.
 #' @return A list of class `cj_design`: matrices `X`, `Xs`, `W`, `B`, `Bpair`,
 #'   index vectors, flags, `col_info`, `dropped` and `param_map` (Stan name to label).
-#' @export
+#' @keywords internal
 cj_design <- function(x, donor_effects = TRUE, donor_visit = TRUE, centered = FALSE,
                       overdispersed = FALSE) {
   stopifnot(inherits(x, "cj_data"))

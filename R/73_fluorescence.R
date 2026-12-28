@@ -154,7 +154,7 @@ boot_stats <- function(rows, code, Xt, K) {
 #'
 #' @param x A `cj_data` from [cj_from_cells()].
 #' @param n_boot Number of bootstrap replicates; 0 for none.
-#' @param level Interval level, for example 0.95.
+#' @param level Interval level (default `0.9`).
 #' @param seed Seed for the bootstrap; the caller's RNG stream is left unchanged.
 #' @param reference FIS weights: `"pooled"`, `"single"`, or a matrix with one
 #'   row per pattern (rownames `colnames(x$counts)`) and one column per marker.
@@ -165,16 +165,16 @@ boot_stats <- function(rows, code, Xt, K) {
 #'   lists omitted contrasts.
 #' @export
 #' @examples
-#' sim <- cj_simulate_cells(donors = 6, cells_per_sample = 300, seed = 1)
+#' sim <- cj_simulate_cells(n_donors = 6, cells_per_sample = 300, seed = 1)
 #' samples <- unique(sim$cells[c("sample_id", "donor_id", "condition")])
 #' samples$visit <- factor("v1")
 #' samples$parent_population <- "CD4"
 #' x <- cj_from_cells(sim$cells, c("IFNG", "TNF", "IL2"), samples, transform = "none",
 #'                    control = "unstim", method = "quantile")
-#' fs <- cj_fluorescence_scores(x, n_boot = 20, seed = 1)
+#' fs <- cj_scores_intensity(x, n_boot = 20, seed = 1)
 #' head(fs[c("donor_id", "marker", "nicr", "poly_nicr", "nicr_lo", "nicr_hi")])
-cj_fluorescence_scores <- function(x, n_boot = 0L, level = 0.95, seed = NULL,
-                                   reference = "pooled", fis_min_n = 1L) {
+cj_scores_intensity <- function(x, n_boot = 0L, level = 0.9, seed = NULL,
+                                reference = "pooled", fis_min_n = 1L) {
   if (!inherits(x, "cj_data") || is.null(x$intensity))
     stop("x must come from cj_from_cells(); counts alone carry no fluorescence", call. = FALSE)
   if (!is.matrix(reference) && !reference %in% c("pooled", "single"))

@@ -181,7 +181,7 @@ score_contrast <- function(Pu, Ps, bits, keep_patterns = FALSE) {
 
 # For each contrast: G [draw x score column] and per-draw failure status.
 # With keep_patterns, also contrib [draw x pattern x RMS/CPS/CCS].
-# Memoised on the last input: cj_scores(), cj_patterns(), cj_markers() and
+# Memoised on the last input: cj_scores(), cj_scores_patterns(), cj_scores_markers() and
 # cj_visit_change() on the same draws share one pass.
 # ponytail: single-slot cache; use a keyed cache if alternating objects matter.
 .engine_cache <- new.env(parent = emptyenv())
@@ -260,7 +260,7 @@ contrast_keys <- function(ct) {
 #'   `TRUE` for `CCS`, which is not calibrated under donor heterogeneity.
 #' @export
 #' @examples
-#' d <- cj_example_draws(n_draw = 20)
+#' d <- cj_fit(cj_example(), method = "dirichlet", n_draws = 20, seed = 1)
 #' head(cj_score_draws(d))
 cj_score_draws <- function(x, ccs_gate = CCS_GATE_DEFAULT) {
   check_ccs_gate(ccs_gate)
@@ -363,7 +363,7 @@ summarise_columns <- function(cols, G, bad, eps, level, max_failure) {
 #'   `IMPLEMENTATION_STATUS.md`). Silence it with [suppressMessages()].
 #' @export
 #' @examples
-#' d <- cj_example_draws(n_draw = 100)
+#' d <- cj_fit(cj_example(), method = "dirichlet", n_draws = 100, seed = 1)
 #' eps <- c(RMS = 0.005, poly_absolute = 0.005, poly_marginal = 0.005, CPS = 0.02,
 #'          CCS = 0.005, breadth = 0.05, marker_magnitude = 0.005)
 #' head(cj_scores(d, eps))
@@ -398,8 +398,8 @@ cj_scores <- function(x, epsilon, level = 0.9, max_failure = 0.01, ccs_gate = CC
 #'   `overlapping = TRUE`.
 #' @export
 #' @examples
-#' cj_markers(cj_example_draws(n_draw = 50), epsilon = 0.005)
-cj_markers <- function(x, epsilon, level = 0.9, max_failure = 0.01) {
+#' cj_scores_markers(cj_fit(cj_example(), method = "dirichlet", n_draws = 50, seed = 1), epsilon = 0.005)
+cj_scores_markers <- function(x, epsilon, level = 0.9, max_failure = 0.01) {
   if (length(epsilon) != 1L) stop("epsilon must be one number", call. = FALSE)
   d <- as_draws(x)
   eng <- score_engine(d)
@@ -444,10 +444,10 @@ cj_markers <- function(x, epsilon, level = 0.9, max_failure = 0.01) {
 #'   and the parent totals `N_U`, `N_S`.
 #' @export
 #' @examples
-#' pt <- cj_patterns(cj_example_draws(n_draw = 50), "RMS", c(RMS = 0.005))
+#' pt <- cj_scores_patterns(cj_fit(cj_example(), method = "dirichlet", n_draws = 50, seed = 1), "RMS", c(RMS = 0.005))
 #' head(pt)
-cj_patterns <- function(x, score = c("RMS", "CPS", "CCS"), epsilon, level = 0.9,
-                        max_failure = 0.01, ccs_gate = CCS_GATE_DEFAULT) {
+cj_scores_patterns <- function(x, score = c("RMS", "CPS", "CCS"), epsilon, level = 0.9,
+                               max_failure = 0.01, ccs_gate = CCS_GATE_DEFAULT) {
   score <- match.arg(score, several.ok = TRUE)
   check_epsilon(epsilon, score)
   check_ccs_gate(ccs_gate)
@@ -499,12 +499,8 @@ cj_patterns <- function(x, score = c("RMS", "CPS", "CCS"), epsilon, level = 0.9,
 #' Builds a small `cj_draws` with log-normal perturbation of known pattern
 #' probabilities. Not a model fit.
 #'
-#' @param n_donor,n_draw Number of donors and draws.
-#' @param markers Marker names.
-#' @param effect Multiplier on the stimulated shift in marker log-odds. Use a
-#' @param n_donors Number of donors (alias: `n_donor`).
-#' @param n_draws Number of draws (alias: `n_draw`).
-#' @param n_donor,n_draw Deprecated aliases for `n_donors` and `n_draws`.
+#' @param n_donors Number of donors.
+#' @param n_draws Number of draws.
 #' @param markers Functional marker names.
 #' @param effect Shift per visit on the log-odds scale; use a negative value for
 #'   a suppressive stimulation.
@@ -513,16 +509,11 @@ cj_patterns <- function(x, score = c("RMS", "CPS", "CCS"), epsilon, level = 0.9,
 #' @param missing_control Contrast ids whose `control_sample_id` is set to `NA`.
 #' @param seed Random seed.
 #' @return A `cj_draws` object.
-#' @export
-#' @examples
-#' d <- cj_example_draws(n_draws = 10)
-#' dim(d$p)
+#' @keywords internal
 cj_example_draws <- function(n_donors = 3, n_draws = 200, markers = c("IFNG", "TNF", "IL2"),
                              effect = 1, visits = c("v1", "v2"),
                              stimulations = c("CMV", "SEB"), missing_control = character(),
-                             seed = 1, n_donor = NULL, n_draw = NULL) {
-  if (!is.null(n_donor)) n_donors <- n_donor
-  if (!is.null(n_draw)) n_draws <- n_draw
+                             seed = 1) {
   n_donor <- n_donors
   n_draw <- n_draws
   set.seed(seed)

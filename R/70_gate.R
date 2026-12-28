@@ -207,7 +207,7 @@ gate_cut_mindensity <- function(x, marker, ...) {
 #'   `batch_of_sample`, `batch_n_control`, `control_batch`. Draw it with [cj_plot_gate()].
 #' @export
 #' @examples
-#' sim <- cj_simulate_cells(donors = 6, cells_per_sample = 400, seed = 1)
+#' sim <- cj_simulate_cells(n_donors = 6, cells_per_sample = 400, seed = 1)
 #' samples <- unique(sim$cells[c("sample_id", "donor_id", "condition")])
 #' g <- cj_gate(sim$cells, c("IFNG", "TNF", "IL2"), samples, method = "quantile",
 #'              transform = "none", control = "unstim")
@@ -374,7 +374,7 @@ print.cj_gate <- function(x, ...) {
 #' @return A ggplot2 object.
 #' @export
 #' @examples
-#' sim <- cj_simulate_cells(donors = 6, cells_per_sample = 400, seed = 1)
+#' sim <- cj_simulate_cells(n_donors = 6, cells_per_sample = 400, seed = 1)
 #' samples <- unique(sim$cells[c("sample_id", "donor_id", "condition")])
 #' g <- cj_gate(sim$cells, c("IFNG", "TNF"), samples, method = "quantile",
 #'              transform = "none", control = "unstim")

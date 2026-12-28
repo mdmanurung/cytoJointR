@@ -1,4 +1,4 @@
-# Convergence diagnostics for cj_compass(): several COMPASS fits with different seeds,
+# Convergence diagnostics for cj_call_compass(): several COMPASS fits with different seeds,
 # compared per donor. COMPASS's `replications` are not independent chains. They are
 # `replications` extra passes of one Gibbs chain with one `thin_by = replications` thinning
 # (COMPASS-discrete.R): each draw continues the previous one. Independent runs need

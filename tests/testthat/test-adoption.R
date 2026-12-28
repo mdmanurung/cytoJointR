@@ -4,7 +4,7 @@
 MK <- c("IFNG", "TNF", "IL2")
 
 sim_in <- function(donors = 8, cells = 600, seed = 3, populations = "CD4") {
-  sim <- cj_simulate_cells(donors = donors, cells_per_sample = cells, seed = seed)
+  sim <- cj_simulate_cells(n_donors = donors, cells_per_sample = cells, seed = seed)
   samples <- unique(sim$cells[c("sample_id", "donor_id", "condition")])
   samples$visit <- factor("v1")
   samples$parent_population <- populations
@@ -104,7 +104,7 @@ test_that("cj_from_cells reproduces cj_from_events counts and brute-force intens
   x <- b$x
   th <- x$intensity$thresholds
   ev_cells <- b$cells[c('sample_id', MK)]; ev_cells[MK] <- asinh(ev_cells[MK] / 5)
-  ref <- cj_from_events(ev_cells, MK, recode_control_for_test(b$samples), thresholds = th)
+  ref <- cytoJointR:::cj_from_events(ev_cells, MK, recode_control_for_test(b$samples), thresholds = th)
   expect_identical(x$counts, ref$counts)
   # sx, ss for every sample, pattern, marker: loop over cells
   for (id in x$samples$sample_id) {
@@ -147,7 +147,7 @@ test_that("NICR, Poly-NICR, burdens and IW-FS/PFS equal a per-cell computation",
     b <- if (tr_name == "none") build() else build(transform = "asinh", cofactor = 5)
     tr <- if (tr_name == "none") identity else function(m) asinh(m / 5)
     th <- b$x$intensity$thresholds
-    fs <- suppressMessages(cj_fluorescence_scores(b$x))
+    fs <- suppressMessages(cj_scores_intensity(b$x))
     ct <- b$x$contrasts[!is.na(b$x$contrasts$control_sample_id), ]
     expect_equal(nrow(fs), nrow(ct) * 3L)
     J <- 3L
@@ -173,7 +173,7 @@ test_that("NICR, Poly-NICR, burdens and IW-FS/PFS equal a per-cell computation",
 
 test_that("burden of the polyfunctional cells never exceeds the total; Poly-NICR <= NICR when degree-1 NICR >= 0", {
   b <- build()
-  fs <- suppressMessages(cj_fluorescence_scores(b$x))
+  fs <- suppressMessages(cj_scores_intensity(b$x))
   expect_true(all(fs$poly_b_stim <= fs$b_stim + 1e-12))
   expect_true(all(fs$poly_b_ctrl <= fs$b_ctrl + 1e-12))
   th <- b$x$intensity$thresholds
@@ -187,7 +187,7 @@ test_that("burden of the polyfunctional cells never exceeds the total; Poly-NICR
 
 test_that("frequency + intensity + unmatched equals NICR exactly, and matches a per-cell split", {
   b <- build(donors = 8, cells = 2000)
-  fs <- suppressMessages(cj_fluorescence_scores(b$x))
+  fs <- suppressMessages(cj_scores_intensity(b$x))
   expect_equal(fs$nicr_freq + fs$nicr_int + fs$nicr_unmatched, fs$nicr, tolerance = 1e-12)
   th <- b$x$intensity$thresholds
   ct <- b$x$contrasts[!is.na(b$x$contrasts$control_sample_id), ]
@@ -216,7 +216,7 @@ test_that("FIS: weights sum to one; single-positive reference equals the per-cel
   w <- cytoJointR:::fis_weights(c(5, 3, 2, 0, 4, 0, 0, 1), bits, "pooled")
   expect_equal(colSums(w), c(IFNG = 1, TNF = 1, IL2 = 1), ignore_attr = TRUE)
   expect_true(all(w[bits[, "IFNG"] == 0L, 1] == 0))
-  fs1 <- suppressMessages(cj_fluorescence_scores(b$x, reference = "single"))
+  fs1 <- suppressMessages(cj_scores_intensity(b$x, reference = "single"))
   th <- b$x$intensity$thresholds
   ct <- b$x$contrasts[!is.na(b$x$contrasts$control_sample_id), ]
   r <- 1L; j <- 1L
@@ -225,19 +225,19 @@ test_that("FIS: weights sum to one; single-positive reference equals the per-cel
   row <- fs1[fs1$contrast_id == ct$contrast_id[r] & fs1$marker == MK[j], ]
   expect_equal(row$fis, mean(only(XS)) - mean(only(XU)), tolerance = 1e-10)
   expect_true(any(is.na(fs1$fis)) || any(!is.na(fs1$fis)))
-  fsp <- suppressMessages(cj_fluorescence_scores(b$x, reference = "pooled", fis_min_n = 1e6))
+  fsp <- suppressMessages(cj_scores_intensity(b$x, reference = "pooled", fis_min_n = 1e6))
   expect_true(all(is.na(fsp$fis)))
   expect_true(all(grepl("fewer than", fsp$fis_reason)))
-  expect_error(cj_fluorescence_scores(b$x, reference = "bogus"), "reference must be")
+  expect_error(cj_scores_intensity(b$x, reference = "bogus"), "reference must be")
 })
 
 test_that("bootstrap: reproducible, keeps the RNG stream, intervals bracket and need events", {
   b <- build(donors = 6, cells = 400)
   set.seed(5); a <- runif(1)
   set.seed(5)
-  f1 <- suppressMessages(cj_fluorescence_scores(b$x, n_boot = 40, seed = 11))
+  f1 <- suppressMessages(cj_scores_intensity(b$x, n_boot = 40, seed = 11))
   expect_equal(runif(1), a)
-  f2 <- suppressMessages(cj_fluorescence_scores(b$x, n_boot = 40, seed = 11))
+  f2 <- suppressMessages(cj_scores_intensity(b$x, n_boot = 40, seed = 11))
   expect_identical(f1, f2)
   expect_true(all(f1$nicr_lo <= f1$nicr_hi))
   expect_true(all(f1$nicr_lo <= f1$nicr_hi & f1$poly_nicr_lo <= f1$poly_nicr_hi, na.rm = TRUE))
@@ -249,13 +249,13 @@ test_that("bootstrap: reproducible, keeps the RNG stream, intervals bracket and 
   expect_equal(sum(s$n), 50)
   nokeep <- cj_from_cells(b$cells, MK, b$samples, transform = "none", control = "unstim",
                           method = "quantile", keep_events = FALSE)
-  expect_error(cj_fluorescence_scores(nokeep, n_boot = 5), "needs events")
-  expect_error(cj_fluorescence_scores(cj_example()), "cj_from_cells")
+  expect_error(cj_scores_intensity(nokeep, n_boot = 5), "needs events")
+  expect_error(cj_scores_intensity(cj_example()), "cj_from_cells")
 })
 
 test_that("contrasts without a control are omitted with a message and listed", {
   b <- build(donors = 12, cells = 300, seed = 1)
-  expect_message(fs <- cj_fluorescence_scores(b$x), "without a control")
+  expect_message(fs <- cj_scores_intensity(b$x), "without a control")
   ex <- attr(fs, "excluded")
   expect_gt(nrow(ex), 0)
   expect_false(any(ex$contrast_id %in% fs$contrast_id))
@@ -272,60 +272,45 @@ test_that("cj_subset keeps the intensity summaries of the kept samples", {
   expect_equal(sub$intensity$sx, x$intensity$sx[sub$samples$sample_id, , ])
   expect_identical(max(sub$events$sample), nrow(sub$samples))
   expect_equal(nrow(sub$events$X), sum(sub$counts))
-  all_fs <- suppressMessages(cj_fluorescence_scores(x))
-  expect_equal(suppressMessages(cj_fluorescence_scores(sub))$nicr,
+  all_fs <- suppressMessages(cj_scores_intensity(x))
+  expect_equal(suppressMessages(cj_scores_intensity(sub))$nicr,
                all_fs$nicr[all_fs$parent_population == "CD8"])
 })
 
 test_that("wrappers fail clearly when the optional package is absent", {
   b <- build()
   local_mocked_bindings(has_pkg = function(pkg) FALSE)
-  expect_error(cj_run_compass(b$x), "needs the COMPASS")
-  expect_error(cj_run_polyicsflow(b$x), "needs the polyICSFlow")
-  expect_message(qs <- cj_quickstart(b$cells, MK, b$samples, gate = b$x$gate, run = c("compass", "polyicsflow")),
+  expect_message(qs <- cj_quickstart(b$cells, MK, b$samples, gate = b$x$gate, run = "compass"),
                  "not installed")
-  expect_named(qs, c("gate", "data", "description", "fluorescence"))
+  expect_named(qs, c("gate", "data", "description", "intensity"))
 })
 
-test_that("cj_quickstart returns gate, data, description and fluorescence scores", {
+test_that("cj_quickstart returns gate, data, description, intensity and poly scores", {
   b <- build()
   qs <- cj_quickstart(b$cells, MK, b$samples, transform = "none", control = "unstim", method = "quantile",
-                      run = character(), n_boot = 5)
+                      run = "poly", n_boot = 5)
   expect_s3_class(qs$gate, "cj_gate")
   expect_s3_class(qs$data, "cj_data")
-  expect_true("nicr_lo" %in% names(qs$fluorescence))
+  expect_s3_class(qs$poly, "cj_call_poly")
+  expect_true("nicr_lo" %in% names(qs$intensity))
   expect_error(cj_quickstart(b$cells, MK, b$samples, transform = "none", control = "unstim",
                              method = "quantile", run = character(), fit = TRUE), "epsilon")
+  expect_error(cj_quickstart(b$cells, MK, b$samples, transform = "none", control = "unstim",
+                             method = "quantile", run = "polyicsflow"), "run must be a subset")
 })
 
-test_that("polyICSFlow event table agrees with the pattern counts", {
-  b <- build()
-  ev <- cytoJointR:::polyics_events(b$x)
-  expect_equal(nrow(ev$positivity), sum(b$x$counts))
-  expect_equal(as.vector(table(factor(ev$sample, levels = seq_len(nrow(b$x$counts))))), unname(b$x$samples$N))
-  expect_identical(cytoJointR:::polyics_labels(b$x$bits)[2], "IFNG+TNF-IL2-")
-})
-
-test_that("cj_run_compass runs end to end from cells", {
+test_that("cj_call_compass runs end to end from cells and from cj_data", {
   skip_if_not_installed("COMPASS")
   b <- build(donors = 8, cells = 1500, seed = 3)
-  tab <- suppressMessages(cj_run_compass(b$cells, MK, b$samples, transform = "none", control = "unstim",
-                                         gate_args = list(method = "quantile"), iterations = 200, replications = 2,
-                                         seed = 1))
+  cc <- suppressMessages(cj_call_compass(b$cells, markers = MK, samples = b$samples,
+                                         transform = "none", control = "unstim",
+                                         gate_args = list(method = "quantile"),
+                                         iterations = 200, replications = 2, seed = 1))
+  expect_s3_class(cc, "cj_compass")
+  tab <- cc$scores
   expect_true(all(c("compass_FS", "compass_PFS", "compass_response_degree2") %in% names(tab)))
-  expect_s3_class(attr(tab, "compass"), "cj_compass")
   expect_equal(sort(tab$donor_id), sort(setdiff(b$x$contrasts$donor_id[!is.na(b$x$contrasts$control_sample_id)], character())))
   expect_true(all(tab$compass_FS >= 0 & tab$compass_FS <= 1))
-  # the same table from the cj_data
-  tab2 <- suppressMessages(cj_run_compass(b$x, iterations = 200, replications = 2, seed = 1))
-  expect_equal(nrow(tab2), nrow(tab))
-})
-
-test_that("cj_run_polyicsflow runs end to end where polyICSFlow loads", {
-  skip_if_not_installed("polyICSFlow")
-  b <- build(donors = 6, cells = 1000)
-  out <- suppressMessages(cj_run_polyicsflow(b$x))
-  expect_s3_class(out, "cj_polyicsflow")
-  expect_true(all(c("polyics_net_any", "polyics_net_poly") %in% names(out$net)))
-  expect_true(all(out$net$polyics_net_any >= out$net$polyics_net_poly - 1e-9, na.rm = TRUE))
+  cc2 <- suppressMessages(cj_call_compass(b$x, iterations = 200, replications = 2, seed = 1))
+  expect_equal(nrow(cc2$scores), nrow(tab))
 })

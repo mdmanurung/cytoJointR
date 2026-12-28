@@ -1,10 +1,10 @@
 test_that("pattern contributions sum to the global score in every draw", {
-  d <- cj_example_draws(n_draw = 15)
+  d <- cytoJointR:::cj_example_draws(n_draws = 15)
   eng <- cytoJointR:::score_engine(d, keep_patterns = TRUE)
   for (e in eng) for (sc in c("RMS", "CPS", "CCS"))
     expect_equal(unname(rowSums(e$contrib[, , sc])), unname(e$G[, sc]))
   # Posterior means reconcile too; interval bounds are never summed.
-  pt <- cj_patterns(d, c("RMS", "CPS", "CCS"), EPS)
+  pt <- cj_scores_patterns(d, c("RMS", "CPS", "CCS"), EPS)
   sc <- cj_scores(d, EPS)
   tot <- aggregate(estimate ~ contrast_id + score, pt, sum)
   ref <- merge(tot, sc[is.na(sc$marker), c("contrast_id", "score", "estimate")],
@@ -13,7 +13,7 @@ test_that("pattern contributions sum to the global score in every draw", {
 })
 
 test_that("a shared control sample gives each contrast the same draw", {
-  d <- cj_example_draws(n_draw = 10, stimulations = c("CMV", "SEB"))
+  d <- cytoJointR:::cj_example_draws(n_draws = 10, stimulations = c("CMV", "SEB"))
   # Make SEB identical to CMV: both contrasts must then agree draw by draw.
   d$p[, "D1_v1_SEB", ] <- d$p[, "D1_v1_CMV", ]
   sd <- cj_score_draws(d)
@@ -26,7 +26,7 @@ test_that("a shared control sample gives each contrast the same draw", {
 })
 
 test_that("an IPF failure is flagged and kept, not dropped", {
-  d <- cj_example_draws(n_draw = 20)
+  d <- cytoJointR:::cj_example_draws(n_draws = 20)
   real <- cytoJointR:::ipf_draws
   # Every 5th draw fails IPF in every contrast.
   testthat::local_mocked_bindings(ipf_draws = function(...) {
@@ -47,20 +47,20 @@ test_that("an IPF failure is flagged and kept, not dropped", {
 })
 
 test_that("the three epsilon probabilities sum to one", {
-  s <- cj_scores(cj_example_draws(n_draw = 100), EPS, ccs_gate = NULL)
+  s <- cj_scores(cytoJointR:::cj_example_draws(n_draws = 100), EPS, ccs_gate = NULL)
   expect_equal(s$p_positive + s$p_negative + s$p_negligible, rep(1, nrow(s)))
   expect_equal(unique(s$epsilon[s$score == "CPS"]), 0.02)
 })
 
 test_that("epsilon is required and named per score", {
-  d <- cj_example_draws(n_draw = 10)
+  d <- cytoJointR:::cj_example_draws(n_draws = 10)
   expect_error(cj_scores(d), "epsilon")
   expect_error(cj_scores(d, 0.01), "named")
   expect_error(cj_scores(d, EPS[-1]), "lacks: RMS")
 })
 
 test_that("negative effects stay negative and are not clipped", {
-  d <- cj_example_draws(n_draw = 100, effect = -0.5)
+  d <- cytoJointR:::cj_example_draws(n_draws = 100, effect = -0.5)
   sd <- cj_score_draws(d)
   expect_true(all(sd$value[sd$score == "RMS"] < 0))
   s <- cj_scores(d, EPS)
@@ -72,7 +72,7 @@ test_that("negative effects stay negative and are not clipped", {
 })
 
 test_that("a contrast without control is unavailable with a status, not bare NA", {
-  d <- cj_example_draws(n_draw = 10, missing_control = "D1_v1_CD4_CMV")
+  d <- cytoJointR:::cj_example_draws(n_draws = 10, missing_control = "D1_v1_CD4_CMV")
   sd <- cj_score_draws(d, ccs_gate = NULL)
   expect_true(all(sd$status[sd$contrast_id == "D1_v1_CD4_CMV"] == "unavailable"))
   s <- cj_scores(d, EPS, ccs_gate = NULL)
@@ -82,35 +82,35 @@ test_that("a contrast without control is unavailable with a status, not bare NA"
 })
 
 test_that("cj_fit input adds raw counts to the pattern table", {
-  d <- cj_example_draws(n_draw = 10)
+  d <- cytoJointR:::cj_example_draws(n_draws = 10)
   x <- example_data(d)
   fit <- cytoJointR:::new_cj_fit(x, d, NULL, NULL, NULL, NULL)
-  pt <- cj_patterns(fit, "RMS", EPS["RMS"])
+  pt <- cj_scores_patterns(fit, "RMS", EPS["RMS"])
   r <- pt[pt$contrast_id == "D1_v1_CD4_CMV", ][1, ]
   expect_equal(r$n_S, unname(x$counts["D1_v1_CMV", r$pattern]))
   expect_equal(r$n_U, unname(x$counts["D1_v1_control", r$pattern]))
   expect_equal(r$N_S, 1000)
-  expect_false("n_U" %in% names(cj_patterns(d, "RMS", EPS["RMS"])))
+  expect_false("n_U" %in% names(cj_scores_patterns(d, "RMS", EPS["RMS"])))
 })
 
 test_that("markers are labelled overlapping and plots build", {
-  d <- cj_example_draws(n_draw = 20)
-  expect_true(all(cj_markers(d, 0.005)$overlapping))
-  pt <- cj_patterns(d, c("RMS", "CCS"), EPS, ccs_gate = NULL)
+  d <- cytoJointR:::cj_example_draws(n_draws = 20)
+  expect_true(all(cj_scores_markers(d, 0.005)$overlapping))
+  pt <- cj_scores_patterns(d, c("RMS", "CCS"), EPS, ccs_gate = NULL)
   expect_s3_class(cj_plot_response_heatmap(pt, "p_positive", score = "RMS"), "ggplot")
   expect_s3_class(cj_plot_response_heatmap(pt, "estimate", score = "CCS"), "ggplot")
   expect_s3_class(cj_plot_contributions(pt, "RMS", "D1_v1_CD4_CMV"), "ggplot")
 })
 
-test_that("cj_patterns works when a score keeps a single pattern (two markers)", {
-  d <- cj_example_draws(n_draw = 20, markers = c("IFNG", "TNF"))
-  pt <- cj_patterns(d, c("RMS", "CPS", "CCS"), EPS)
+test_that("cj_scores_patterns works when a score keeps a single pattern (two markers)", {
+  d <- cytoJointR:::cj_example_draws(n_draws = 20, markers = c("IFNG", "TNF"))
+  pt <- cj_scores_patterns(d, c("RMS", "CPS", "CCS"), EPS)
   expect_equal(sum(pt$score == "CPS" & pt$contrast_id == pt$contrast_id[1]), 1L)
   expect_true(all(c("RMS", "CPS", "CCS") %in% pt$score))
 })
 
 test_that("the forest caption counts unavailable and failure-tolerance contrasts separately", {
-  s <- cj_scores(cj_example_draws(n_draw = 20, missing_control = "D1_v1_CD4_CMV"), EPS)
+  s <- cj_scores(cytoJointR:::cj_example_draws(n_draws = 20, missing_control = "D1_v1_CD4_CMV"), EPS)
   hit <- s$contrast_id == "D2_v1_CD4_CMV"            # force a tolerance failure
   s$status[hit] <- "failure_tolerance_exceeded"
   s[hit, c("estimate", "lower", "upper")] <- NA
@@ -121,15 +121,15 @@ test_that("the forest caption counts unavailable and failure-tolerance contrasts
 })
 
 test_that("CCS rows are flagged experimental in scores, draws and patterns", {
-  d <- cj_example_draws(n_draw = 20)
+  d <- cytoJointR:::cj_example_draws(n_draws = 20)
   sc <- suppressMessages(cj_scores(d, EPS))
   sd <- cj_score_draws(d)
-  pt <- cj_patterns(d, c("RMS", "CCS"), EPS)
+  pt <- cj_scores_patterns(d, c("RMS", "CCS"), EPS)
   for (o in list(sc, sd, pt)) expect_identical(o$experimental, o$score == "CCS")
 })
 
 test_that("cj_scores emits one experimental-CCS message per call", {
-  d <- cj_example_draws(n_draw = 20)
+  d <- cytoJointR:::cj_example_draws(n_draws = 20)
   msgs <- character()
   withCallingHandlers(cj_scores(d, EPS),
                       message = function(m) { msgs <<- c(msgs, conditionMessage(m)); invokeRestart("muffleMessage") })
@@ -138,10 +138,10 @@ test_that("cj_scores emits one experimental-CCS message per call", {
 })
 
 test_that("plots label CCS as experimental", {
-  d <- cj_example_draws(n_draw = 20)
+  d <- cytoJointR:::cj_example_draws(n_draws = 20)
   f <- cj_plot_forest(suppressMessages(cj_scores(d, EPS, ccs_gate = NULL)), score = c("RMS", "CCS"))
   expect_setequal(unique(f$data$panel), c("RMS", "CCS (experimental)"))
-  pt <- cj_patterns(d, "CCS", EPS, ccs_gate = NULL)
+  pt <- cj_scores_patterns(d, "CCS", EPS, ccs_gate = NULL)
   expect_equal(cj_plot_contributions(pt)$labels$title, "CCS (experimental)")
-  expect_null(cj_plot_contributions(cj_patterns(d, "RMS", EPS))$labels$title)
+  expect_null(cj_plot_contributions(cj_scores_patterns(d, "RMS", EPS))$labels$title)
 })

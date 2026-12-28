@@ -1,5 +1,5 @@
 toy_parts <- function() {
-  bits <- cj_bits(c("IFNG", "TNF"))
+  bits <- cytoJointR:::cj_bits(c("IFNG", "TNF"))
   visit <- factor(c("v1", "v1", "v1"), levels = "v1")
   samples <- data.frame(
     sample_id = c("D1_ctrl", "D1_cmv", "D1_seb"), donor_id = "D1", visit = visit,

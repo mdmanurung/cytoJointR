@@ -9,7 +9,7 @@ bibentry(
 
 bibentry(
   bibtype = "Article",
-  header  = "When using the COMPASS adapter (cj_compass, cj_compass_report), also cite:",
+  header  = "When using the COMPASS adapter (cj_call_compass, cj_report_compass), also cite:",
   title   = "COMPASS identifies T-cell subsets correlated with clinical outcomes",
   author  = c(person("Lin", "Lin"), person("Greg", "Finak"), person("Kaitlin", "Ushey"),
               person("Chetan", "Seshadri"), person("Thomas R.", "Hawn"),
@@ -33,7 +33,7 @@ bibentry(
 
 bibentry(
   bibtype = "Article",
-  header  = "When using cj_mimosa2() or cj_mimosa(), also cite:",
+  header  = "When using cj_call_mimosa2(), cj_call_mimosa(), or cj_call_poly(), also cite:",
   title   = "Mixture models for single-cell assays with applications to vaccine studies",
   author  = c(person("Greg", "Finak"), person("Andrew", "McDavid"),
               person("Pratip", "Chattopadhyay"), person("Maria", "Dominguez"),

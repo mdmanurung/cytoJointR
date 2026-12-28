@@ -83,15 +83,15 @@ test_that("draw-level FS and PFS average to COMPASS's FS and PFS", {
   expect_equal(colMeans(dr$PFS), COMPASS::PolyfunctionalityScore(structure(f, class = "COMPASSResult")))
 })
 
-test_that("cj_compass(n_runs, diagnostics) adds convergence columns and keeps run 1", {
+test_that("cj_call_compass(n_runs, diagnostics) adds convergence columns and keeps run 1", {
   skip_if_not_installed("COMPASS")
-  d <- cj_example_draws(n_donor = 6, n_draw = 5, markers = c("IFNG", "TNF", "IL2"),
+  d <- cytoJointR:::cj_example_draws(n_donors = 6, n_draws = 5, markers = c("IFNG", "TNF", "IL2"),
                         visits = "v1", stimulations = "CMV")
   x <- example_data(d)
-  one <- cj_compass(x, iterations = 300, replications = 2, seed = 5)
+  one <- cj_call_compass(x, iterations = 300, replications = 2, seed = 5)
   expect_null(one$diagnostics)
   expect_false("unstable_call" %in% names(one$scores))
-  cc <- cj_compass(x, iterations = 300, replications = 2, seed = 5, n_runs = 5)
+  cc <- cj_call_compass(x, iterations = 300, replications = 2, seed = 5, n_runs = 5)
   # The first run is the single-run fit: same seed, same numbers.
   expect_equal(cc$scores$compass_FS, one$scores$compass_FS)
   expect_equal(cc$diagnostics$seeds, 5:9)
@@ -104,30 +104,30 @@ test_that("cj_compass(n_runs, diagnostics) adds convergence columns and keeps ru
   expect_true(all(cc$scores$compass_runs == 5))
   expect_true(all(cc$scores$compass_runs_called %in% 0:5))
   # An even number of runs warns: a 50/50 split counts as unsupported.
-  expect_warning(cj_compass(x, iterations = 100, replications = 2, n_runs = 4), "even")
+  expect_warning(cj_call_compass(x, iterations = 100, replications = 2, n_runs = 4), "even")
   # Only the first fit is kept.
   expect_length(cc$fits, 1)
   # diagnostics = TRUE means 5 runs, the same fits as n_runs = 5.
-  dd <- cj_compass(x, iterations = 300, replications = 2, seed = 5, diagnostics = TRUE)
+  dd <- cj_call_compass(x, iterations = 300, replications = 2, seed = 5, diagnostics = TRUE)
   expect_equal(dd$diagnostics$n_runs, 5L)
   expect_equal(dd$diagnostics$seeds, 5:9)
   expect_equal(dd$scores$compass_gamma_rhat, cc$scores$compass_gamma_rhat)
-  # cj_run_compass passes the option on.
-  sim <- cj_simulate_cells(donors = 4, cells_per_sample = 300, seed = 1)
+  # cj_call_compass accepts cell input with diagnostics.
+  sim <- cj_simulate_cells(n_donors = 4, cells_per_sample = 300, seed = 1)
   samples <- unique(sim$cells[c("sample_id", "donor_id", "condition")])
   samples$visit <- factor("v1"); samples$parent_population <- "CD4"
   # COMPASS's own "could not infer the number of markers" warning (filtered subsets) is the only one muffled.
   out <- withCallingHandlers(
-    cj_run_compass(sim$cells, c("IFNG", "TNF", "IL2"), samples, transform = "none",
-                   control = "unstim", gate_args = list(method = "quantile"),
-                   iterations = 200, replications = 2, n_runs = 5),
+    cj_call_compass(sim$cells, markers = c("IFNG", "TNF", "IL2"), samples = samples, transform = "none",
+                    control = "unstim", gate_args = list(method = "quantile"),
+                    iterations = 200, replications = 2, n_runs = 5),
     warning = function(w) if (grepl("Could not infer", conditionMessage(w))) invokeRestart("muffleWarning"))
-  expect_true("unstable_call" %in% names(out))
+  expect_true("unstable_call" %in% names(out$scores))
 })
 
 test_that("a run group whose extra runs fail keeps its scores with NA convergence columns", {
   skip_if_not_installed("COMPASS")
-  d <- cj_example_draws(n_donor = 5, n_draw = 5, markers = c("IFNG", "TNF", "IL2"),
+  d <- cytoJointR:::cj_example_draws(n_donors = 5, n_draws = 5, markers = c("IFNG", "TNF", "IL2"),
                         visits = "v1", stimulations = c("CMV", "SEB"))
   x <- example_data(d)
   real <- COMPASS::SimpleCOMPASS
@@ -140,7 +140,7 @@ test_that("a run group whose extra runs fail keeps its scores with NA convergenc
     },
     .package = "COMPASS"
   )
-  cc <- cj_compass(x, iterations = 100, replications = 2, n_runs = 5)
+  cc <- cj_call_compass(x, iterations = 100, replications = 2, n_runs = 5)
   expect_equal(nrow(cc$scores), 10)
   g <- split(cc$scores, cc$scores$stimulation)
   expect_false(anyNA(g$CMV$unstable_call))

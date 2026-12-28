@@ -1,15 +1,25 @@
 # Lightweight independent simulation of paired cell-level data with known
 # multinomial pattern probabilities and threshold-compatible fluorescence.
 # Stress generators with WRONG emission models must be added for benchmarks.
-#' @rdname cytoJointR-reference
+#' Simulate paired cell-level ICS fluorescence data
+#'
+#' Lightweight simulator of paired cell-level fluorescence data with known
+#' multinomial pattern probabilities and threshold-compatible fluorescence.
+#'
+#' @param n_donors Number of donors in the synthetic experiment.
+#' @param cells_per_sample Acquired cells per observed donor-condition sample.
+#' @param markers Character vector of functional marker names (2 to 5).
+#' @param regime `"antigen"` (default) or `"polyclonal"`.
+#' @param missing_control Fraction of deliberately missing control samples.
+#' @param seed Random seed.
+#' @param threshold Fixed transformed positivity cutoff.
+#' @return A list with `cells` (event-level data frame), `truth`, and `bits`.
 #' @export
 cj_simulate_cells <- function(n_donors = 12L, cells_per_sample = 1500L,
                               markers = c("IFNG", "TNF", "IL2"),
                               regime = c("antigen", "polyclonal"),
                               missing_control = 0.2, seed = 1L,
-                              threshold = 0, donors = NULL, missing_controls = NULL) {
-  if (!is.null(donors)) n_donors <- donors
-  if (!is.null(missing_controls)) missing_control <- missing_controls
+                              threshold = 0) {
   donors <- n_donors
   missing_controls <- missing_control
   regime <- match.arg(regime)

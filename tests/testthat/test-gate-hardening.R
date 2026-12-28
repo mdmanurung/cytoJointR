@@ -272,7 +272,7 @@ test_that("fluorescence scores of a by-batch gate equal the batch-cut brute forc
   g <- cj_gate(s$cells, c("A", "B"), s$samples, method = "quantile", transform = "none",
                control = "unstim", by = "batch")
   x <- cj_from_cells(s$cells, samples = gh_samples_cells(s), gate = g)
-  fs <- suppressMessages(cj_fluorescence_scores(x))
+  fs <- suppressMessages(cj_scores_intensity(x))
   ct <- x$contrasts[!is.na(x$contrasts$control_sample_id), ]
   expect_gt(nrow(ct), 3L)
   burden <- function(id, m) {

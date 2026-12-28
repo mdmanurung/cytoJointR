@@ -40,7 +40,7 @@ test_that("cj_read_fcs output feeds cj_from_cells", {
   expect_equal(unname(rowSums(x$counts)), as.numeric(table(cells$sample_id)[x$samples$sample_id]))
 })
 
-test_that("cj_cells_from_gatingset returns a population's events by marker description", {
+test_that("cj_read_gatingset returns a population's events by marker description", {
   # A subprocess probe: flowWorkspace can segfault on load and would kill this session.
   ok <- suppressWarnings(system2(file.path(R.home("bin"), "Rscript"),
           c("-e", shQuote("quit(status = !requireNamespace('flowWorkspace', quietly = TRUE))")),
@@ -48,7 +48,7 @@ test_that("cj_cells_from_gatingset returns a population's events by marker descr
   skip_if_not(ok, "flowWorkspace does not load in this environment")
   skip_if_not_installed("flowWorkspaceData")
   gs <- flowWorkspace::load_gs(system.file("extdata", "gs_manual", package = "flowWorkspaceData"))
-  cells <- cj_cells_from_gatingset(gs, "CD4", c(CD38 = "CD38 APC", DR = "HLA-DR V500"))
+  cells <- cj_read_gatingset(gs, "CD4", c(CD38 = "CD38 APC", DR = "HLA-DR V500"))
   expect_named(cells, c("sample_id", "CD38", "DR"))
   expect_identical(nrow(cells), as.integer(flowWorkspace::gh_pop_get_count(gs[[1]], "CD4")))
   ref <- flowCore::exprs(flowWorkspace::gs_pop_get_data(gs, "CD4")[[1]])

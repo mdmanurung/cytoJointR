@@ -153,9 +153,10 @@ cj_from_counts <- function(counts, samples, markers, control = CONTROL_CONDITION
 
 #' Keep one parent population of a `cj_data` object
 #'
-#' v0.1 fits one parent population at a time ([cj_design()] and [cj_fit()] stop
-#' on more than one). `cj_subset()` keeps the samples, counts and contrasts of
-#' one population and re-runs the `cj_data` validators.
+#' The hierarchical Stan model fits one parent population at a time
+#' ([cj_design()] and `cj_fit(method = "stan")` stop on more than one).
+#' `cj_subset()` keeps the samples, counts and contrasts of one population and
+#' re-runs the `cj_data` validators.
 #'
 #' @param x A `cj_data` object.
 #' @param parent_population One population name found in `x$samples`.
@@ -197,13 +198,7 @@ counts_long <- function(sample_id, code, n, bits) {
 #' @param thresholds Optional named numeric vector (names equal `markers`);
 #'   positive means fluorescence above the threshold.
 #' @return A `cj_data` object.
-#' @examples
-#' cells <- data.frame(sample_id = rep(c("c", "s"), each = 4),
-#'                     A = c(0, 0, 2, 2, 2, 2, 0, 2), B = c(0, 2, 0, 2, 2, 2, 0, 0))
-#' samples <- data.frame(sample_id = c("c", "s"), donor_id = "D1", visit = factor("v1"),
-#'                       parent_population = "CD4", condition = c("control", "X"))
-#' cj_from_events(cells, c("A", "B"), samples, thresholds = c(A = 1, B = 1))
-#' @export
+#' @keywords internal
 cj_from_events <- function(cells, markers, samples, thresholds = NULL) {
   stopifnot(is.data.frame(cells), is.data.frame(samples), "sample_id" %in% names(cells))
   if (length(unk <- setdiff(cells$sample_id, samples$sample_id)))

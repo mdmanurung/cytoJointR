@@ -39,14 +39,14 @@ test_that("C0-EB ranks weak responses better than C0 on a seeded rare-response s
       sc <- sc[sc$score == "RMS" & is.na(sc$marker), ]
       sc$estimate[match(sim$data$contrasts$contrast_id, sc$contrast_id)]
     }
-    c(c0 = cor(est(cytoJointR:::cj_fit_dirichlet(sim$data, n_draw = 1000, seed = 1)), truth, method = "spearman"),
+    c(c0 = cor(est(cytoJointR:::cj_fit_dirichlet(sim$data, n_draws = 1000, seed = 1)), truth, method = "spearman"),
       eb = cor(est(cytoJointR:::cj_fit_dirichlet_eb(sim$data, n_draws = 1000, seed = 1)), truth, method = "spearman"))
   }, c(c0 = 0, eb = 0))
   expect_gt(mean(rho["eb", ]), mean(rho["c0", ]) + 0.05)
 })
 
 test_that("C0-EB handles several stimulations, visits and a missing control", {
-  d0 <- cj_example_draws(n_donor = 6, n_draw = 5, markers = c("IFNG", "TNF", "IL2"), visits = c("v1", "v2"),
+  d0 <- cytoJointR:::cj_example_draws(n_donors = 6, n_draws = 5, markers = c("IFNG", "TNF", "IL2"), visits = c("v1", "v2"),
                          stimulations = c("CMV", "SEB"), missing_control = "D6_v1_CD4_SEB")
   x <- example_data(d0)
   d <- cytoJointR:::cj_fit_dirichlet_eb(x, n_draws = 200, seed = 1)
@@ -56,14 +56,14 @@ test_that("C0-EB handles several stimulations, visits and a missing control", {
   expect_false(anyNA(sc$estimate[sc$status == "ok"]))
 })
 
-test_that("cj_compass_report accepts magnitude_model = 'c0eb'", {
+test_that("cj_report_compass accepts magnitude_model = 'c0eb'", {
   x <- eb_sim()$data
   ct <- x$contrasts[!is.na(x$contrasts$control_sample_id), ]
   comp <- data.frame(contrast_id = ct$contrast_id, donor_id = ct$donor_id, stimulation = ct$stimulation,
                      visit = ct$visit, parent_population = ct$parent_population, compass_FS = 0.1, compass_PFS = 0.1,
                      compass_response_degree1 = 0.2, compass_response_degree2 = 0.1, control_source = "paired",
                      control_fallback = FALSE, control_shift_check = NA_character_)
-  rep <- cj_compass_report(x, magnitude_model = "c0eb", compass = comp, n_draws = 500, seed = 1)
+  rep <- cj_report_compass(x, magnitude_model = "c0eb", compass = comp, n_draws = 500, seed = 1)
   expect_equal(unique(rep$magnitude_model), "c0eb")
   expect_true(all(rep$rms_lower <= rep$rms & rep$rms <= rep$rms_upper))
 })
@@ -116,11 +116,15 @@ test_that("a partial epsilon is filled from the defaults, and ignored arguments 
                      visit = ct$visit, parent_population = ct$parent_population, compass_FS = 0.1, compass_PFS = 0.1,
                      compass_response_degree1 = 0.2, compass_response_degree2 = 0.1, control_source = "paired",
                      control_fallback = FALSE, control_shift_check = NA_character_)
-  rep <- cj_compass_report(x, compass = comp, epsilon = c(RMS = 5e-4), n_draws = 300, seed = 1)
+  rep <- cj_report_compass(x, compass = comp, epsilon = c(RMS = 5e-4), n_draws = 300, seed = 1)
   expect_equal(attr(rep, "settings")$epsilon[["CPS"]], REPORT_EPSILON[["CPS"]])
   expect_equal(attr(rep, "settings")$epsilon[["RMS"]], 5e-4)
-  expect_warning(cj_compass_report(x, magnitude_model = "c0", compass = comp, fit_args = list(sd_min = 0.1), n_draws = 300),
+  expect_warning(cj_report_compass(x, magnitude_model = "c0", compass = comp, fit_args = list(sd_min = 0.1), n_draws = 300),
                  "ignored")
+  # fit_args overriding a default argument (e.g., a0) does not error with duplicate formals
+  rep_override <- cj_report_compass(x, magnitude_model = "c0eb", compass = comp,
+                                    fit_args = list(a0 = 1), n_draws = 200, seed = 1)
+  expect_s3_class(rep_override, "cj_compass_report")
 })
 
 test_that("a parent population with few donors warns", {

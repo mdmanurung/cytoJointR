@@ -2,7 +2,7 @@
 # One marker and one gate-defined population (positive OR negative).
 # The conditional density normalization is essential; omitting it breaks the joint model.
 #' @rdname cytoJointR-reference
-#' @export
+#' @keywords internal
 cj_log_trunc_gaussian_raw <- function(x, mu, sigma, threshold, positive) {
   stopifnot(length(sigma)==1L, sigma>0, all(is.finite(x)))
   if (positive && any(x <= threshold)) stop("Values violate positive gate")
@@ -15,7 +15,7 @@ cj_log_trunc_gaussian_raw <- function(x, mu, sigma, threshold, positive) {
 }
 
 #' @rdname cytoJointR-reference
-#' @export
+#' @keywords internal
 cj_log_trunc_gaussian_compressed <- function(n, sx, ss, mu, sigma,
                                               threshold, positive) {
   stopifnot(length(n)==1L, n>=0L, sigma>0)
@@ -29,7 +29,7 @@ cj_log_trunc_gaussian_compressed <- function(n, sx, ss, mu, sigma,
 }
 
 #' @rdname cytoJointR-reference
-#' @export
+#' @keywords internal
 cj_log_multinomial <- function(n, p) {
   stopifnot(length(n)==length(p), all(n>=0),
             all(p>0), abs(sum(p)-1)<1e-10)

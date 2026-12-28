@@ -10,7 +10,7 @@ test_that("the R log-likelihood equals the Stan log-likelihood at a fixed parame
 test_that("rung 1 recovers fixed effects", {
   skip_if_no_stan()
   sim <- cj_simulate_counts(n_donors = 10, N = 5000, donor_effects = FALSE, seed = 11)
-  fit <- cj_fit(sim$data, chains = 4, seed = 1, donor_effects = FALSE, donor_visit = FALSE)
+  fit <- cj_fit(sim$data, chains = 4, seed = 1, donor_effects = FALSE, donor_visit = FALSE, method = "stan")
   rec <- recovery(fit, sim)
   print(rec, digits = 3)
   expect_s3_class(fit, "cj_fit")

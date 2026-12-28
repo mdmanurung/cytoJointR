@@ -16,12 +16,12 @@ pattern_order <- function(p) {
 #' credible intervals, dashed lines are `+-epsilon`. Contrasts that are unavailable
 #' or exceed the failed-draw tolerance are not drawn and are counted in the caption.
 #'
-#' @param scores Output of [cj_scores()] or [cj_markers()].
+#' @param scores Output of [cj_scores()] or [cj_scores_markers()].
 #' @param score Scores to show.
 #' @return A ggplot object.
 #' @export
 #' @examples
-#' d <- cj_example_draws(n_draw = 50)
+#' d <- cj_fit(cj_example(), method = "dirichlet", n_draws = 50, seed = 1)
 #' eps <- c(RMS = 0.005, poly_absolute = 0.005, poly_marginal = 0.005, CPS = 0.02,
 #'          CCS = 0.005, breadth = 0.05, marker_magnitude = 0.005)
 #' cj_plot_forest(cj_scores(d, eps), score = c("RMS", "CCS"))
@@ -72,14 +72,14 @@ plot_score_title <- function(pd) {
 #' signed posterior quantities: the probability that the pattern's
 #' contribution exceeds epsilon, or its posterior mean.
 #'
-#' @param patterns Output of [cj_patterns()].
+#' @param patterns Output of [cj_scores_patterns()].
 #' @param value `"p_positive"` for P(contribution > epsilon) or `"estimate"`
 #'   for the posterior mean contribution.
 #' @param score Which score of `patterns` to draw.
 #' @return A ggplot object. The mean scale is symmetric around zero.
 #' @export
 #' @examples
-#' pt <- cj_patterns(cj_example_draws(n_draw = 50), "RMS", c(RMS = 0.005))
+#' pt <- cj_scores_patterns(cj_fit(cj_example(), method = "dirichlet", n_draws = 50, seed = 1), "RMS", c(RMS = 0.005))
 #' cj_plot_response_heatmap(pt, "estimate")
 cj_plot_response_heatmap <- function(patterns, value = c("p_positive", "estimate"),
                                     score = NULL) {
@@ -107,7 +107,7 @@ cj_plot_response_heatmap <- function(patterns, value = c("p_positive", "estimate
 #' @return A ggplot object.
 #' @export
 #' @examples
-#' pt <- cj_patterns(cj_example_draws(n_draw = 50), "RMS", c(RMS = 0.005))
+#' pt <- cj_scores_patterns(cj_fit(cj_example(), method = "dirichlet", n_draws = 50, seed = 1), "RMS", c(RMS = 0.005))
 #' cj_plot_contributions(pt, contrast = "D1_v1_CD4_CMV")
 cj_plot_contributions <- function(patterns, score = NULL, contrast = NULL) {
   pd <- pattern_plot_data(patterns, score)

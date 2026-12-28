@@ -17,7 +17,7 @@
 #'   pattern it is negative.
 #' * `gate`: the `cj_gate`.
 #' * `events`: sample index and transformed `X` of every event, kept only when
-#'   `keep_events = TRUE`. [cj_fluorescence_scores()] needs it for the
+#'   `keep_events = TRUE`. [cj_scores_intensity()] needs it for the
 #'   cell-level bootstrap. It adds one numeric matrix of events by markers.
 #'
 #' With a per-batch gate (`cj_gate(by = )`), every event is first moved by its
@@ -37,12 +37,15 @@
 #'   given, its transform is used and a `transform` here must be `NULL`.
 #' @param control Control labels in `samples$condition`; with a `gate`, the
 #'   gate's own.
+#' @param thresholds Optional named numeric vector of manual marker thresholds
+#'   (names equal `markers`). When supplied with `gate = NULL`, builds a manual
+#'   gate with `transform = if (is.null(transform)) "none" else transform`.
 #' @param keep_events Keep the events for the bootstrap.
 #' @param ... Passed to [cj_gate()] when `gate` is `NULL`.
 #' @return A `cj_data` object with the extra fields above.
 #' @export
 #' @examples
-#' sim <- cj_simulate_cells(donors = 6, cells_per_sample = 300, seed = 1)
+#' sim <- cj_simulate_cells(n_donors = 6, cells_per_sample = 300, seed = 1)
 #' samples <- unique(sim$cells[c("sample_id", "donor_id", "condition")])
 #' samples$visit <- factor("v1")
 #' samples$parent_population <- "CD4"
@@ -50,11 +53,17 @@
 #'                    transform = "none", control = "unstim", method = "quantile")
 #' x
 cj_from_cells <- function(cells, markers = NULL, samples, gate = NULL, transform = NULL,
-                          control = "control", keep_events = TRUE, ...) {
+                          control = "control", thresholds = NULL, keep_events = TRUE, ...) {
   stopifnot(is.data.frame(cells), is.data.frame(samples), "sample_id" %in% names(cells))
   if (is.null(gate)) {
     if (is.null(markers)) stop("give markers or a gate", call. = FALSE)
-    gate <- cj_gate(cells, markers, samples, transform = transform, control = control, ...)
+    if (!is.null(thresholds)) {
+      gate <- cj_gate(cells, markers, samples, method = "manual",
+                      transform = if (is.null(transform)) "none" else transform,
+                      control = control, thresholds = thresholds)
+    } else {
+      gate <- cj_gate(cells, markers, samples, transform = transform, control = control, ...)
+    }
   } else {
     stopifnot(inherits(gate, "cj_gate"))
     if (!is.null(transform))

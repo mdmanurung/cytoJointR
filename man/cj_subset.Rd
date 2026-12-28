@@ -15,9 +15,10 @@ cj_subset(x, parent_population)
 A \code{cj_data} object.
 }
 \description{
-v0.1 fits one parent population at a time (\code{\link[=cj_design]{cj_design()}} and \code{\link[=cj_fit]{cj_fit()}} stop
-on more than one). \code{cj_subset()} keeps the samples, counts and contrasts of
-one population and re-runs the \code{cj_data} validators.
+The hierarchical Stan model fits one parent population at a time
+(\code{\link[=cj_design]{cj_design()}} and \code{cj_fit(method = "stan")} stop on more than one).
+\code{cj_subset()} keeps the samples, counts and contrasts of one population and
+re-runs the \code{cj_data} validators.
 }
 \examples{
 sim <- cj_simulate_counts(n_donors = 3, seed = 1)

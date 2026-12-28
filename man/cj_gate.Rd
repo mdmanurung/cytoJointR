@@ -165,7 +165,7 @@ Events are assumed to be already inside the parent population (for example
 live CD4 T cells) and quality controlled.
 }
 \examples{
-sim <- cj_simulate_cells(donors = 6, cells_per_sample = 400, seed = 1)
+sim <- cj_simulate_cells(n_donors = 6, cells_per_sample = 400, seed = 1)
 samples <- unique(sim$cells[c("sample_id", "donor_id", "condition")])
 g <- cj_gate(sim$cells, c("IFNG", "TNF", "IL2"), samples, method = "quantile",
              transform = "none", control = "unstim")

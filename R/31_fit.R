@@ -7,6 +7,9 @@
 # ponytail: rename is atomic only within one filesystem, and NFS semantics apply
 # (a stale handle is possible); use a lock file if NFS races are ever seen.
 m1_compile <- function() {
+  if (!requireNamespace("cmdstanr", quietly = TRUE))
+    stop("cmdstanr is required for cj_fit(); install from https://stan-dev.r-universe.dev ",
+         "or use cj_fit_dirichlet_eb() for Stan-free empirical-Bayes fits", call. = FALSE)
   stan <- system.file("stan", "m1.stan", package = "cytoJointR")
   dir <- tools::R_user_dir("cytoJointR", "cache")
   dir.create(dir, recursive = TRUE, showWarnings = FALSE)
@@ -57,7 +60,8 @@ m1_stan_data <- function(d, counts, pr) {
 #' hoc. `"m1"` under-covers (CPS 0.24 to 0.79 in cells it failed), while `"m1dm"`
 #' errs the other way in the cells it fails (CPS over-covers), and covers CPS at
 #' 0.81 to 0.84 under marker-specific donor heterogeneity. Both keep RMS coverage
-#' inside the band in every cell. See `docs/adr/0002-default-model-m1dm.md`. CCS is
+#' inside the band in every cell. See ADR 0002
+#' (<https://github.com/mdmanurung/cytoJointR/blob/main/docs/adr/0002-default-model-m1dm.md>). CCS is
 #' experimental under either model, because no model covered it under donor
 #' heterogeneity.
 #'
@@ -102,13 +106,19 @@ m1_stan_data <- function(d, counts, pr) {
 #' fit <- cj_fit(sim$data, chains = 2, iter_warmup = 300, iter_sampling = 300, seed = 1)
 #' summary(fit)
 #' }
+#' @param draw_level `"sample"` (default) returns realised sample probabilities
+#'   `p_s | y_s`; `"structured"` returns model-level `mu_s = softmax(eta_s)`.
+#' @param level Deprecated alias for `draw_level` (kept for backwards
+#'   compatibility; `level` is reserved for interval probability in score
+#'   functions).
 #' @export
 cj_fit <- function(x, model = c("m1dm", "m1"), chains = 4L, iter_warmup = 1000L,
                    iter_sampling = 1000L, seed = 1L, priors = list(), donor_visit = TRUE,
-                   donor_effects = TRUE, centered = FALSE, level = c("sample", "structured"), ...) {
+                   donor_effects = TRUE, centered = FALSE,
+                   draw_level = c("sample", "structured"), level = NULL, ...) {
   stopifnot(inherits(x, "cj_data"))
   model <- match.arg(model)
-  level <- match.arg(level)
+  level <- if (!is.null(level)) match.arg(level, c("sample", "structured")) else match.arg(draw_level)
   d <- cj_design(x, donor_effects, donor_visit, centered, overdispersed = model == "m1dm")
   pr <- cj_resolve_priors(priors, d)
   # cmdstanr names CSVs from the global RNG and the minute, so two fits that start from the

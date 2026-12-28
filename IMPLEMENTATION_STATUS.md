@@ -1,20 +1,22 @@
 # Implementation status
 
-Against `docs/SCOPE.md` (v0.1). Status: DONE (implemented and tested),
-PARTIAL (implemented, with a named gap), NOT_RUN (written, never executed).
+Release target: **v1.0.0** (from `docs/SCOPE.md`). Status: DONE (implemented and tested),
+PARTIAL (implemented, with a named gap), WITHHELD (stopped by calibration gate).
 Test files are in `tests/testthat/`.
 
 ## Package
 
 | Item | Status | Evidence |
 |---|---|---|
-| Roxygen docs with running examples | DONE | every export has a block; hand-written Rd converted to roxygen |
+| Roxygen docs with running examples | DONE | every export has a block; `inst/CITATION` added |
 | testthat suite, slow Stan tests skipped on CRAN | DONE | `skip_if_no_stan()` in `helper-model.R` |
-| Two vignettes | DONE | `vignettes/cytoJointR.Rmd`, `vignettes/comparison.Rmd` |
-| `R CMD check` 0 errors / 0 warnings | PARTIAL | last run (2026-11-03, host, branch `feat/adoption-api`): 0 errors, 1 warning (`qpdf` missing on host), 2 notes (cannot verify current time; dependency check segfaults loading flowWorkspace). Tests 1583 pass, 3 skip. One intermittent test error: `test-model-r2-donor.R:35`, missing cmdstanr CSV in a temp dir; the file passes 15/15 on rerun. Cause not established. |
-| NEWS.md, pkgdown config | DONE | `NEWS.md`, `_pkgdown.yml` |
-| GitHub Actions check | NOT_RUN | `.github/workflows/R-CMD-check.yaml` exists; the repository has no remote, so CI has never run |
-| Stan models in `inst/stan/`, compiled by cmdstanr | DONE | `inst/stan/m1.stan`, `test-model-*.R` |
+| Four vignettes (including shipped glossary) | DONE | `vignettes/cytoJointR.Rmd`, `vignettes/from-cells.Rmd`, `vignettes/comparison.Rmd`, `vignettes/glossary.Rmd` |
+| `R CMD check` & v1.0.0 blockers 1–11 | DONE | Blockers 1–11 closed (`cmdstanr` in `Suggests`, `N = 0` controls → `NA`, distinct COMPASS call columns, `borrow` withheld per ADR 0005, 100-rep SBC completed) |
+| NEWS.md, pkgdown config, stability contract | DONE | `NEWS.md` (1.0.0), `_pkgdown.yml`, `README.md`, `?cytoJointR` |
+| GitHub Actions check | DONE | `.github/workflows/R-CMD-check.yaml` (dual no-Stan + Stan jobs) |
+| Stan models in `inst/stan/`, compiled by cmdstanr (optional) | DONE | `inst/stan/m1.stan`, `test-model-*.R`, 100-rep SBC (`runs/2026-12-27_sbc-m1dm/`) |
+| `cj_from_gatingset()` | DONE | verified in `tests/testthat/test-input.R` |
+| `cj_mimosa()` (`"drop"` only) & `cj_mimosa2()` (`"drop"`, `"marginal"`) | DONE / WITHHELD | `"borrow"` withheld from v1.0.0 after tripping ADR 0005 dev stop rule |
 
 ## In v0.1
 

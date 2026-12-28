@@ -1,0 +1,117 @@
+# End-to-end integration tests covering full v1.0.0 workflows and harmonized API.
+
+test_that("E2E 1: cell-level workflow from gating to fluorescence, c0eb, and COMPASS report", {
+  sim <- cj_simulate_cells(n_donors = 10L, cells_per_sample = 500L,
+                           markers = c("IFNG", "TNF", "IL2"),
+                           missing_control = 0, seed = 42L)
+  samples <- unique(sim$cells[c("sample_id", "donor_id", "condition")])
+  samples$visit <- factor("v1")
+  samples$parent_population <- "CD4"
+
+  gate <- cj_gate(sim$cells, c("IFNG", "TNF", "IL2"), samples,
+                  transform = "none", control = "unstim", method = "quantile")
+  expect_s3_class(gate, "cj_gate")
+  expect_s3_class(cj_plot_gate(gate), "ggplot")
+
+  x <- cj_from_cells(sim$cells, samples = samples, gate = gate)
+  expect_s3_class(x, "cj_data")
+  expect_identical(nrow(x$contrasts), 10L)
+
+  desc <- cj_describe(x)
+  expect_true(all(c("net_percent", "net_percent_display", "display_only") %in% names(desc$patterns)))
+
+  fs <- cj_fluorescence_scores(x, n_boot = 20L, level = 0.9, seed = 1L)
+  expect_true(all(c("nicr", "nicr_lo", "nicr_hi", "poly_nicr", "fis") %in% names(fs)))
+  expect_true(all(fs$nicr_lo <= fs$nicr_hi, na.rm = TRUE))
+
+  eb <- cj_fit_dirichlet_eb(x, n_draws = 300L, seed = 1L)
+  eps <- c(RMS = 0.005, poly_absolute = 0.005, poly_marginal = 0.005,
+           CPS = 0.02, CCS = 0.005, breadth = 0.05, marker_magnitude = 0.005)
+  sc <- suppressMessages(cj_scores(eb, eps, level = 0.9, ccs_gate = NULL))
+  expect_true(all(c("RMS", "CPS", "breadth", "poly_absolute", "poly_marginal") %in% sc$score))
+  expect_s3_class(cj_plot_forest(sc, score = c("RMS", "CPS")), "ggplot")
+
+  # Stand-in COMPASS with both Response(1) and max_gamma to verify distinct columns (D7)
+  ct <- x$contrasts
+  fake_cp <- data.frame(
+    contrast_id = ct$contrast_id, donor_id = ct$donor_id, stimulation = ct$stimulation,
+    visit = ct$visit, parent_population = ct$parent_population,
+    compass_FS = 0.2, compass_PFS = 0.1,
+    compass_response_degree1 = 0.25, compass_response_degree2 = 0.1,
+    compass_max_gamma = ifelse(seq_len(nrow(ct)) <= 5L, 0.9, 0.1),
+    control_source = "paired", control_fallback = FALSE, control_shift_check = NA_character_
+  )
+  rep <- cj_compass_report(x, magnitude_model = "c0eb", compass = fake_cp, n_draws = 300L, seed = 1L)
+  expect_s3_class(rep, "cj_compass_report")
+  expect_identical(rep$compass_call_max_gamma, seq_len(nrow(ct)) <= 5L)
+  expect_true(all(!rep$compass_call_response))
+  expect_identical(rep$compass_call, rep$compass_call_max_gamma)
+  expect_s3_class(cj_plot_compass_report(rep), "ggplot")
+})
+
+test_that("E2E 2: multi-visit counts with control=, N=0 control, visit_change, mimosa2, baseline_report", {
+  sim <- cj_simulate_counts(n_donors = 12L, markers = c("IFNG", "TNF"),
+                            visits = c("pre", "post"), stimulations = "CMV",
+                            N = 2000L, seed = 7L)
+  x <- sim$data
+  # Zero out D01's pre control and verify derive_contrasts() treats it as missing (D2)
+  x$counts["D01_pre_control", ] <- 0L
+  x$samples$N[x$samples$sample_id == "D01_pre_control"] <- 0
+  x$contrasts <- cytoJointR:::derive_contrasts(x$samples)
+  expect_true(is.na(x$contrasts$control_sample_id[x$contrasts$contrast_id == "D01_pre_CD4_CMV"]))
+
+  eb <- cj_fit_dirichlet_eb(x, n_draws = 300L, seed = 1L)
+  eps <- c(RMS = 0.005, poly_absolute = 0.005, poly_marginal = 0.005,
+           CPS = 0.02, CCS = 0.005, breadth = 0.05, marker_magnitude = 0.005)
+  vc <- suppressMessages(cj_visit_change(eb, eps, from = "pre", to = "post", level = 0.9))
+  expect_true(all(c("donor", "population") %in% names(vc)))
+  expect_true(is.na(vc$donor$estimate[vc$donor$donor_id == "D01" & vc$donor$score == "RMS"]))
+
+  # Native MIMOSA2 ("drop" excludes D01; "marginal" keeps D01; "borrow" is withheld)
+  mm_drop <- suppressMessages(cj_mimosa2(x, baseline_visit = "pre", missing_control = "drop"))
+  expect_true("D01" %in% mm_drop$excluded$donor_id)
+  mm_marg <- suppressMessages(cj_mimosa2(x, baseline_visit = "pre", missing_control = "marginal"))
+  expect_identical(mm_marg$scores$control_source[mm_marg$scores$donor_id == "D01"], "marginal: u0 missing")
+  expect_error(cj_mimosa2(x, missing_control = "borrow"), "should be one of")
+
+  # Single-visit MIMOSA-like model
+  mm1 <- suppressMessages(cj_mimosa(x, visit = "post"))
+  expect_s3_class(mm1, "cj_mimosa")
+  expect_error(cj_mimosa(x, visit = "post", missing_control = "borrow"), "should be")
+
+  # Baseline report joins COMPASS + MIMOSA2 cleanly
+  ct <- x$contrasts
+  fake_cp <- list(scores = data.frame(
+    contrast_id = ct$contrast_id, donor_id = ct$donor_id, stimulation = ct$stimulation,
+    visit = ct$visit, parent_population = ct$parent_population,
+    compass_FS = 0.1, compass_PFS = 0.05,
+    compass_response_degree1 = 0.2,
+    compass_max_gamma = ifelse(ct$visit == "post", 0.85, 0.1),
+    control_source = "paired"
+  ))
+  br <- cj_baseline_report(x, compass = fake_cp, mimosa2 = mm_marg)
+  expect_identical(nrow(br), 12L)
+  expect_true(all(c("compass_call_max_gamma_followup", "compass_call_response_followup",
+                    "compass_control_source_followup", "agreement") %in% names(br)))
+  expect_true(all(br$compass_call_max_gamma_followup))
+  expect_true(all(!br$compass_call_response_followup))
+})
+
+test_that("E2E 3: harmonized API names and backwards-compatible aliases agree identically", {
+  s1 <- cj_simulate_cells(n_donors = 4L, cells_per_sample = 100L, missing_control = 0.25, seed = 9L)
+  s2 <- cj_simulate_cells(donors = 4L, cells_per_sample = 100L, missing_controls = 0.25, seed = 9L)
+  expect_identical(s1$cells, s2$cells)
+
+  d1 <- cj_example_draws(n_donors = 4L, n_draws = 15L, seed = 5L)
+  d2 <- cj_example_draws(n_donor = 4L, n_draw = 15L, seed = 5L)
+  expect_identical(d1$p, d2$p)
+
+  # cj_fit() exposes draw_level as primary formal and level as alias
+  expect_true(all(c("draw_level", "level") %in% names(formals(cj_fit))))
+
+  # Empty contrasts do not crash compass_resolve_controls()
+  x0 <- cj_simulate_counts(n_donors = 3L, seed = 1L)$data
+  x0$contrasts <- x0$contrasts[0, , drop = FALSE]
+  res0 <- cytoJointR:::compass_resolve_controls(x0, "drop")
+  expect_identical(nrow(res0$contrasts), 0L)
+})

@@ -15,7 +15,8 @@ cj_fit(
   donor_visit = TRUE,
   donor_effects = TRUE,
   centered = FALSE,
-  level = c("sample", "structured"),
+  draw_level = c("sample", "structured"),
+  level = NULL,
   ...
 )
 }
@@ -48,7 +49,12 @@ R-hat up to 1.4 and bulk ESS below 30, and fitting \code{donor_visit = TRUE} to 
 without donor-by-visit variation gave R-hat 1.23. \code{FALSE} (default) is the safe
 choice; use \code{TRUE} only as a speed option when donor variation is clearly present.}
 
-\item{level}{Which probabilities go in \code{fit$draws}: \code{"sample"} or \code{"structured"}.}
+\item{draw_level}{\code{"sample"} (default) returns realised sample probabilities
+\code{p_s | y_s}; \code{"structured"} returns model-level \code{mu_s = softmax(eta_s)}.}
+
+\item{level}{Deprecated alias for \code{draw_level} (kept for backwards
+compatibility; \code{level} is reserved for interval probability in score
+functions).}
 
 \item{...}{Passed to the CmdStanModel \verb{$sample()} method (for example
 \code{adapt_delta}). Defaults: \code{refresh = 0}, \code{parallel_chains = min(chains, 4)},
@@ -81,7 +87,8 @@ cells) the pre-registered rule found no calibrated model, so the choice is post
 hoc. \code{"m1"} under-covers (CPS 0.24 to 0.79 in cells it failed), while \code{"m1dm"}
 errs the other way in the cells it fails (CPS over-covers), and covers CPS at
 0.81 to 0.84 under marker-specific donor heterogeneity. Both keep RMS coverage
-inside the band in every cell. See \code{docs/adr/0002-default-model-m1dm.md}. CCS is
+inside the band in every cell. See ADR 0002
+(\url{https://github.com/mdmanurung/cytoJointR/blob/main/docs/adr/0002-default-model-m1dm.md}). CCS is
 experimental under either model, because no model covered it under donor
 heterogeneity.
 

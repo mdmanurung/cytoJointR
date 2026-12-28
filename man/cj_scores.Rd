@@ -46,6 +46,39 @@ for every score of every contrast, from \code{\link[=cj_summarize_signed]{cj_sum
 \code{p_negligible} is P(|score| <= epsilon); they sum to one. Intervals come
 from the per-draw values of the score itself.
 }
+\section{Score definitions}{
+
+Let \eqn{p_S} and \eqn{p_U} be the aligned posterior pattern probability
+vectors (over all \eqn{2^J} exact Boolean patterns) for a donor's stimulated
+and matched control samples, \eqn{d_k \in \{0, \dots, J\}} the degree
+(number of positive markers) of pattern \eqn{k}, \eqn{q_c = \sum_{d_k \ge 1} p_{ck}}
+the total positive fraction in condition \eqn{c \in \{S, U\}}, and
+\eqn{p_{\mathrm{cf}}} the counterfactual distribution matching \eqn{p_S}'s
+marginal marker rates under \eqn{p_U}'s odds-ratio dependence structure
+(computed by iterative proportional fitting via \code{\link[=cj_counterfactual]{cj_counterfactual()}}):\tabular{llll}{
+   Score \tab Formula \tab Units \tab Estimand \cr
+   \code{RMS} \tab \eqn{q_S - q_U} \tab fraction \tab Net response magnitude (any marker positive) \cr
+   \code{poly_absolute} \tab \eqn{\sum_{d_k \ge 2} (p_{Sk} - p_{Uk})} \tab fraction \tab Net absolute polyfunctional cell fraction \cr
+   \code{poly_marginal} \tab \eqn{\sum_{d_k \ge 2} (p_{\mathrm{cf},k} - p_{Uk})} \tab fraction \tab Polyfunctional shift explained by marginal marker changes alone \cr
+   \code{CPS} \tab \eqn{\sum_{d_k \ge 2} (p_{Sk}/q_S - p_{Uk}/q_U)} \tab conditional fraction \tab Conditional polyfunctionality shift among positive cells \cr
+   \code{CCS} \tab \eqn{\sum_{d_k \ge 2} (p_{Sk} - p_{\mathrm{cf},k})} \tab fraction \tab Co-expression coordination shift beyond marginals (\strong{experimental}) \cr
+   \code{breadth} \tab \eqn{\sum_{d_k \ge 1} d_k (p_{Sk}/q_S - p_{Uk}/q_U)} \tab functions per positive cell \tab Net mean functional degree among positive cells \cr
+   \code{marker_magnitude} \tab \eqn{\sum_{b_{kj}=1} (p_{Sk} - p_{Uk})} \tab fraction \tab Net marginal fraction positive for marker \eqn{j} \cr
+}
+
+
+All scores are signed and never clipped at zero.
+}
+
+\section{Lifecycle}{
+
+\code{RMS}, \code{poly_absolute}, \code{poly_marginal}, \code{CPS}, \code{breadth}, and
+\code{marker_magnitude} are \strong{stable} in v1.0.0. \code{CCS} is \strong{experimental}: no
+model calibrated its intervals under marker-specific donor heterogeneity
+(coverage 0.27–0.39 of nominal 0.90), so its intervals and signs should not
+be treated as calibrated.
+}
+
 \examples{
 d <- cj_example_draws(n_draw = 100)
 eps <- c(RMS = 0.005, poly_absolute = 0.005, poly_marginal = 0.005, CPS = 0.02,

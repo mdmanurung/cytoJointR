@@ -1,0 +1,48 @@
+bibentry(
+  bibtype = "Manual",
+  title   = "cytoJointR: Donor-Paired Joint Inference for Polyfunctional Cytokine Assays",
+  author  = person("Mikhael", "Manurung", email = "mikhael.manurung@gmail.com"),
+  year    = "2026",
+  note    = "R package version 1.0.0",
+  url     = "https://github.com/mdmanurung/cytoJointR"
+)
+
+bibentry(
+  bibtype = "Article",
+  header  = "When using the COMPASS adapter (cj_compass, cj_compass_report), also cite:",
+  title   = "COMPASS identifies T-cell subsets correlated with clinical outcomes",
+  author  = c(person("Lin", "Lin"), person("Greg", "Finak"), person("Kaitlin", "Ushey"),
+              person("Chetan", "Seshadri"), person("Thomas R.", "Hawn"),
+              person("Nicole", "Frahm"), person("Thomas J.", "Scriba"),
+              person("Hassan", "Mahomed"), person("Willem", "Hanekom"),
+              person("Pierre-Alexandre", "Bart"), person("Giuseppe", "Pantaleo"),
+              person("Georgia D.", "Tomaras"), person("Supachai", "Rerks-Ngarm"),
+              person("Jaranit", "Kaewkungwal"), person("Sorachai", "Nitayaphan"),
+              person("Punnee", "Pitisuttithum"), person("Nelson L.", "Michael"),
+              person("Jerome H.", "Kim"), person("Merlin L.", "Robb"),
+              person("Robert J.", "O'Connell"), person("Nicos", "Karasavvas"),
+              person("Peter", "Gilbert"), person("Stephen C.", "De Rosa"),
+              person("M. Juliana", "McElrath"), person("Raphael", "Gottardo")),
+  journal = "Nature Biotechnology",
+  year    = "2015",
+  volume  = "33",
+  number  = "6",
+  pages   = "610--616",
+  doi     = "10.1038/nbt.3187"
+)
+
+bibentry(
+  bibtype = "Article",
+  header  = "When using cj_mimosa2() or cj_mimosa(), also cite:",
+  title   = "Mixture models for single-cell assays with applications to vaccine studies",
+  author  = c(person("Greg", "Finak"), person("Andrew", "McDavid"),
+              person("Pratip", "Chattopadhyay"), person("Maria", "Dominguez"),
+              person("Stephen", "De Rosa"), person("Mario", "Roederer"),
+              person("Raphael", "Gottardo")),
+  journal = "Biostatistics",
+  year    = "2014",
+  volume  = "15",
+  number  = "1",
+  pages   = "87--101",
+  doi     = "10.1093/biostatistics/kxt024"
+)

@@ -128,8 +128,20 @@ head(summary(fit)$table, 8)
 
 `cj_scores()` evaluates each net score inside every posterior draw: the
 stimulated and control probabilities of the same draw are paired, so draws
-stay aligned. The scores are `RMS`, `poly_absolute`, `poly_marginal`, `CPS`,
-`CCS`, `breadth` and `marker_magnitude`.
+stay aligned. For aligned stimulated ($p_S$) and control ($p_U$) pattern
+probabilities with positive mass $q_c = \sum_{d_k \ge 1} p_{ck}$ and
+IPF counterfactual $p_{\mathrm{cf}}$ (stimulated marginals with control
+dependence):
+
+| Score | Formula | Units | Meaning |
+|---|---|---|---|
+| `RMS` | $q_S - q_U$ | fraction | Net response magnitude (any marker positive) |
+| `poly_absolute` | $\sum_{d_k \ge 2} (p_{Sk} - p_{Uk})$ | fraction | Net absolute polyfunctional cell fraction |
+| `poly_marginal` | $\sum_{d_k \ge 2} (p_{\mathrm{cf},k} - p_{Uk})$ | fraction | Polyfunctional shift explained by marginal marker changes alone |
+| `CPS` | $\sum_{d_k \ge 2} (p_{Sk}/q_S - p_{Uk}/q_U)$ | conditional fraction | Conditional polyfunctionality shift among positive cells |
+| `CCS` | $\sum_{d_k \ge 2} (p_{Sk} - p_{\mathrm{cf},k})$ | fraction | Co-expression coordination beyond marginals (**experimental**) |
+| `breadth` | $\sum_{d_k \ge 1} d_k (p_{Sk}/q_S - p_{Uk}/q_U)$ | functions / positive cell | Net mean functional degree among positive cells |
+| `marker_magnitude` | $\sum_{b_{kj}=1} (p_{Sk} - p_{Uk})$ | fraction | Net marginal fraction positive for marker $j$ |
 
 **CCS is experimental.** No model covered it when donors vary beyond the
 model, so its intervals and signs are not calibrated. Score tables carry an

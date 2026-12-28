@@ -42,8 +42,8 @@ compass_resolve_controls <- function(x, missing_control) {
   ct <- x$contrasts
   none <- is.na(ct$control_sample_id)
   ct$control_source <- ifelse(none, NA_character_, "paired")
-  ct$control_fallback <- FALSE
-  ct$control_shift_check <- NA_character_
+  ct$control_fallback <- rep(FALSE, nrow(ct))
+  ct$control_shift_check <- rep(NA_character_, nrow(ct))
   if (missing_control != "drop") {
     ctrl <- x$samples[x$samples$condition == CONTROL_CONDITION, ]
     lev <- levels(x$samples$visit)

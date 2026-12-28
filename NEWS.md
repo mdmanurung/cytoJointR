@@ -1,4 +1,13 @@
-# cytoJointR 0.0.0.9000
+# cytoJointR 1.0.0
+
+* Release 1.0.0 hardening: `cmdstanr` moved to `Suggests` so Stan-free workflows (`c0eb`,
+  `cj_mimosa2()`, `cj_mimosa()`, `cj_gate()`, `cj_fluorescence_scores()`, `cj_compass_report()`)
+  install without CmdStan; zero-event (`N = 0`) controls are treated as missing (`control_sample_id = NA`);
+  `cj_compass_report()` and `cj_baseline_report()` keep `compass_call_max_gamma` and
+  `compass_call_response` in separate columns with `max mean gamma > 0.5` driving concordance;
+  `cj_from_counts()` warns on missing all-negative rows without `N`, warns when no sample matches
+  control, and gains `control =`; `cj_default_priors()` checked by 100-replicate SBC; score
+  definitions added to `?cj_scores` and `vignettes/glossary.Rmd` shipped in the package.
 
 * New `cj_mimosa()` is a MIMOSA-like single-visit model (one stimulated and one control sample per
   donor, no baseline), inspired by Finak et al. (2014, ADR 0005) and not validated for parity

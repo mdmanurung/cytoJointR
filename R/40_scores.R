@@ -14,7 +14,7 @@ SCORE_UNITS <- c(RMS = "fraction", poly_absolute = "fraction", poly_marginal = "
 # Scores whose intervals are not calibrated under donor heterogeneity (generator B
 # coverage at most 0.34). They get `experimental = TRUE` and the label below.
 SCORE_EXPERIMENTAL <- "CCS"
-CCS_NOTE <- "CCS is experimental: not calibrated under donor heterogeneity; see IMPLEMENTATION_STATUS.md"
+CCS_NOTE <- "CCS is experimental: not calibrated under donor heterogeneity; see ?cj_scores and vignette('glossary', package = 'cytoJointR')"
 score_label <- function(score) ifelse(score %in% SCORE_EXPERIMENTAL, paste0(score, " (experimental)"), score)
 
 # CCS support gate. CCS is reported only when the data determine the baseline dependence: both samples of the
@@ -313,6 +313,35 @@ summarise_columns <- function(cols, G, bad, eps, level, max_failure) {
 #' `p_negligible` is P(|score| <= epsilon); they sum to one. Intervals come
 #' from the per-draw values of the score itself.
 #'
+#' @section Score definitions:
+#' Let \eqn{p_S} and \eqn{p_U} be the aligned posterior pattern probability
+#' vectors (over all \eqn{2^J} exact Boolean patterns) for a donor's stimulated
+#' and matched control samples, \eqn{d_k \in \{0, \dots, J\}} the degree
+#' (number of positive markers) of pattern \eqn{k}, \eqn{q_c = \sum_{d_k \ge 1} p_{ck}}
+#' the total positive fraction in condition \eqn{c \in \{S, U\}}, and
+#' \eqn{p_{\mathrm{cf}}} the counterfactual distribution matching \eqn{p_S}'s
+#' marginal marker rates under \eqn{p_U}'s odds-ratio dependence structure
+#' (computed by iterative proportional fitting via [cj_counterfactual()]):
+#'
+#' | Score | Formula | Units | Estimand |
+#' |---|---|---|---|
+#' | `RMS` | \eqn{q_S - q_U} | fraction | Net response magnitude (any marker positive) |
+#' | `poly_absolute` | \eqn{\sum_{d_k \ge 2} (p_{Sk} - p_{Uk})} | fraction | Net absolute polyfunctional cell fraction |
+#' | `poly_marginal` | \eqn{\sum_{d_k \ge 2} (p_{\mathrm{cf},k} - p_{Uk})} | fraction | Polyfunctional shift explained by marginal marker changes alone |
+#' | `CPS` | \eqn{\sum_{d_k \ge 2} (p_{Sk}/q_S - p_{Uk}/q_U)} | conditional fraction | Conditional polyfunctionality shift among positive cells |
+#' | `CCS` | \eqn{\sum_{d_k \ge 2} (p_{Sk} - p_{\mathrm{cf},k})} | fraction | Co-expression coordination shift beyond marginals (**experimental**) |
+#' | `breadth` | \eqn{\sum_{d_k \ge 1} d_k (p_{Sk}/q_S - p_{Uk}/q_U)} | functions per positive cell | Net mean functional degree among positive cells |
+#' | `marker_magnitude` | \eqn{\sum_{b_{kj}=1} (p_{Sk} - p_{Uk})} | fraction | Net marginal fraction positive for marker \eqn{j} |
+#'
+#' All scores are signed and never clipped at zero.
+#'
+#' @section Lifecycle:
+#' `RMS`, `poly_absolute`, `poly_marginal`, `CPS`, `breadth`, and
+#' `marker_magnitude` are **stable** in v1.0.0. `CCS` is **experimental**: no
+#' model calibrated its intervals under marker-specific donor heterogeneity
+#' (coverage 0.27–0.39 of nominal 0.90), so its intervals and signs should not
+#' be treated as calibrated.
+#'
 #' @param x A `cj_draws` or `cj_fit`.
 #' @param epsilon Named numeric vector, one nonnegative entry per score in
 #'   `RMS`, `poly_absolute`, `poly_marginal`, `CPS`, `CCS`, `breadth`,
@@ -473,7 +502,12 @@ cj_patterns <- function(x, score = c("RMS", "CPS", "CCS"), epsilon, level = 0.9,
 #' @param n_donor,n_draw Number of donors and draws.
 #' @param markers Marker names.
 #' @param effect Multiplier on the stimulated shift in marker log-odds. Use a
-#'   negative value for a suppressive stimulation.
+#' @param n_donors Number of donors (alias: `n_donor`).
+#' @param n_draws Number of draws (alias: `n_draw`).
+#' @param n_donor,n_draw Deprecated aliases for `n_donors` and `n_draws`.
+#' @param markers Functional marker names.
+#' @param effect Shift per visit on the log-odds scale; use a negative value for
+#'   a suppressive stimulation.
 #' @param visits Visit labels; the second visit has twice the shift.
 #' @param stimulations Stimulation names; each shares the donor's control.
 #' @param missing_control Contrast ids whose `control_sample_id` is set to `NA`.
@@ -481,12 +515,16 @@ cj_patterns <- function(x, score = c("RMS", "CPS", "CCS"), epsilon, level = 0.9,
 #' @return A `cj_draws` object.
 #' @export
 #' @examples
-#' d <- cj_example_draws(n_draw = 10)
+#' d <- cj_example_draws(n_draws = 10)
 #' dim(d$p)
-cj_example_draws <- function(n_donor = 3, n_draw = 200, markers = c("IFNG", "TNF", "IL2"),
+cj_example_draws <- function(n_donors = 3, n_draws = 200, markers = c("IFNG", "TNF", "IL2"),
                              effect = 1, visits = c("v1", "v2"),
                              stimulations = c("CMV", "SEB"), missing_control = character(),
-                             seed = 1) {
+                             seed = 1, n_donor = NULL, n_draw = NULL) {
+  if (!is.null(n_donor)) n_donors <- n_donor
+  if (!is.null(n_draw)) n_draws <- n_draw
+  n_donor <- n_donors
+  n_draw <- n_draws
   set.seed(seed)
   bits <- cj_bits(markers)
   grid <- expand.grid(donor_id = paste0("D", seq_len(n_donor)), visit = visits,

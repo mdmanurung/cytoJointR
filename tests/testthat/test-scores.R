@@ -134,7 +134,7 @@ test_that("cj_scores emits one experimental-CCS message per call", {
   withCallingHandlers(cj_scores(d, EPS),
                       message = function(m) { msgs <<- c(msgs, conditionMessage(m)); invokeRestart("muffleMessage") })
   expect_length(msgs, 1L)
-  expect_match(msgs, "CCS is experimental: not calibrated under donor heterogeneity; see IMPLEMENTATION_STATUS.md", fixed = TRUE)
+  expect_match(msgs, "CCS is experimental: not calibrated under donor heterogeneity; see ?cj_scores", fixed = TRUE)
 })
 
 test_that("plots label CCS as experimental", {

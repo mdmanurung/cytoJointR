@@ -1,27 +1,30 @@
 Package: cytoJointR
 Title: Donor-Paired Joint Inference for Polyfunctional Cytokine Assays
-Version: 0.0.0.9000
+Version: 1.0.0
 Authors@R: person("Mikhael", "Manurung", email = "mikhael.manurung@gmail.com",
     role = c("aut", "cre"))
-Description: Bayesian inference on intracellular cytokine staining (ICS)
-    flow cytometry data. Models exact Boolean marker patterns within donors,
-    relative to each donor's matched control sample, across stimulations and
-    visits, and derives signed net scores (magnitude, polyfunctionality,
-    coordination) from aligned posterior draws. Includes a descriptive layer
-    and an adapter to the 'COMPASS' package.
+Description: Donor-paired Bayesian and empirical-Bayes inference on
+    intracellular cytokine staining (ICS) flow cytometry data. Models exact
+    Boolean marker patterns within donors, relative to each donor's matched
+    control sample, across stimulations and visits, and derives signed net
+    scores (magnitude, polyfunctionality, breadth) and fluorescence-intensity
+    decompositions from aligned draws. Includes a descriptive layer, an adapter
+    to 'COMPASS', and native MIT implementations of baseline-adjusted MIMOSA2
+    and MIMOSA-like single-visit positivity models.
+URL: https://github.com/mdmanurung/cytoJointR
+BugReports: https://github.com/mdmanurung/cytoJointR/issues
 License: MIT + file LICENSE
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
 Depends: R (>= 4.1.0)
 Imports:
-    cmdstanr (>= 0.8.0),
     posterior,
-    ggplot2 (>= 4.0.0),
+    ggplot2 (>= 3.4.0),
     stats,
     utils
 Suggests:
+    cmdstanr (>= 0.8.0),
     COMPASS,
-    ComplexHeatmap,
     flowCore,
     flowWorkspace,
     flowWorkspaceData,

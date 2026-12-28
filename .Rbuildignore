@@ -7,3 +7,10 @@
 ^\.github$
 ^_site$
 ^\.git$
+^todo$
+^labbook$
+^HANDOFF\.md$
+^ANALYSIS_MANIFEST\.md$
+^analysis$
+^\.mycelium$
+^\.lucid-lab$

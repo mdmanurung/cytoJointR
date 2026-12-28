@@ -3,11 +3,15 @@
 # Stress generators with WRONG emission models must be added for benchmarks.
 #' @rdname cytoJointR-reference
 #' @export
-cj_simulate_cells <- function(donors=12L, cells_per_sample=1500L,
-                              markers=c("IFNG", "TNF", "IL2"),
-                              regime=c("antigen", "polyclonal"),
-                              missing_controls=0.2, seed=1L,
-                              threshold=0) {
+cj_simulate_cells <- function(n_donors = 12L, cells_per_sample = 1500L,
+                              markers = c("IFNG", "TNF", "IL2"),
+                              regime = c("antigen", "polyclonal"),
+                              missing_control = 0.2, seed = 1L,
+                              threshold = 0, donors = NULL, missing_controls = NULL) {
+  if (!is.null(donors)) n_donors <- donors
+  if (!is.null(missing_controls)) missing_control <- missing_controls
+  donors <- n_donors
+  missing_controls <- missing_control
   regime <- match.arg(regime)
   stopifnot(donors>=2, cells_per_sample>=1,
             length(markers)>=2, length(markers)<=5,

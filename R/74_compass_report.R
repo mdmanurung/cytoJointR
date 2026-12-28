@@ -202,7 +202,7 @@ cj_compass_report <- function(x, markers = NULL, samples = NULL, gate = NULL, tr
   } else if (magnitude_model == "c0eb") {
     do.call(cj_fit_dirichlet_eb, c(list(d, a0 = a0, n_draws = n_draws, seed = seed), fit_args))
   } else {
-    do.call(cj_fit, c(list(d, model = "m1dm", level = "sample", seed = seed), fit_args))
+    do.call(cj_fit, c(list(d, model = "m1dm", draw_level = "sample", seed = seed), fit_args))
   }
   used_model <- if (is_fit) "cj_fit" else magnitude_model
   sc <- suppressMessages(cj_scores(draws, epsilon, level = level, ccs_gate = NULL))

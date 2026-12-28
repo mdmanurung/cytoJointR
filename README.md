@@ -12,13 +12,15 @@ with posterior probabilities. Terms are defined in [GLOSSARY.md](GLOSSARY.md).
 remotes::install_github("mdmanurung/cytoJointR", build_vignettes = TRUE)
 # or, once published: install.packages("cytoJointR", repos = c("https://mdmanurung.r-universe.dev", getOption("repos")))
 
-# Stan models compile on first use
+# Stan models (cj_fit) are optional and compile on first use
+install.packages("cmdstanr", repos = c("https://stan-dev.r-universe.dev", getOption("repos")))
 cmdstanr::install_cmdstan()
 ```
 
-`cmdstanr` comes from `https://stan-dev.r-universe.dev`. COMPASS (Bioconductor)
-is optional and needed only for `cj_compass()` and `cj_run_compass()`; openCyto
-(`cj_gate(method = "mindensity")`) and polyICSFlow (`cj_run_polyicsflow()`) are optional too.
+`cmdstanr` is in `Suggests`: Stan-free workflows (`cj_gate()`, `cj_describe()`,
+`cj_fluorescence_scores()`, `cj_mimosa2()`, `cj_mimosa()`, `cj_compass_report()`
+with default `c0eb`) work without CmdStan. `COMPASS` (Bioconductor), `openCyto`,
+and `polyICSFlow` are optional too.
 
 ## Example
 
@@ -38,8 +40,11 @@ cj_plot_forest(sc, score = c("RMS", "CCS"))
 From a cell data frame (one row per event) to scores:
 
 ```r
-samples <- data.frame(sample_id = c("D1_ctrl", "D1_cmv"), donor_id = "D1", visit = factor("v1"),
-                      parent_population = "CD4", condition = c("unstim", "CMV"))
+sim <- cj_simulate_cells(donors = 4, cells_per_sample = 500, seed = 1)
+cells <- sim$cells
+samples <- unique(cells[c("sample_id", "donor_id", "condition")])
+samples$visit <- factor("v1")
+samples$parent_population <- "CD4"
 gate <- cj_gate(cells, c("IFNG", "TNF", "IL2"), samples, transform = "asinh", cofactor = 150,
                 control = "unstim")             # one pooled threshold per marker
 cj_plot_gate(gate)                              # check every panel
@@ -59,28 +64,28 @@ set the asinh cofactor from the negative-peak width and give one cut per batch;
 `vignette("cytoJointR")` walks through the full workflow.
 `vignette("comparison")` maps COMPASS and polyICSFlow features to this package.
 
-## Scope status
+## Stability contract (v1.0.0)
 
-**Limitation:** the default model, `m1dm`, covers RMS well, including when donors
-vary in marker-specific ways (2026-11-02 benchmark). Its CPS intervals are
-conservative when donors are homogeneous and slightly narrow (0.81 to 0.84) under
-marker-specific donor heterogeneity. CCS is experimental: no model covered it
-under donor heterogeneity (coverage 0.27 to 0.39 of a nominal 0.90 in generator B), so do not
-treat CCS intervals or signs as calibrated. The model default is a post hoc
-choice; see `docs/adr/0002-default-model-m1dm.md`.
+| Surface | Status | Notes |
+|---|---|---|
+| Input, gating, descriptive (`cj_from_counts`, `cj_from_cells`, `cj_from_gatingset`, `cj_gate`, `cj_describe`) | **Stable** | `N = 0` controls treated as missing |
+| Signed count scores (`RMS`, `CPS`, `poly_absolute`, `poly_marginal`, `breadth`, `marker_magnitude`) & `cj_visit_change()` | **Stable** | `m1dm` (SBC-checked) and Stan-free `c0eb` |
+| Fluorescence scores (`NICR`, `Poly-NICR`, `FIS`) | **Stable** | Plug-in + cell bootstrap |
+| Native `cj_mimosa2()` (`"drop"`, `"marginal"`), `cj_compass_report()`, `cj_baseline_report()` | **Stable** | `"borrow"` withheld from v1.0.0 (ADR 0005) |
+| `CCS`, `iw_fs`/`iw_pfs`, `cj_compass(missing_control = "donor" \| "population")`, `cj_mimosa()` | **Experimental** | May change in 1.x; `CCS` uncalibrated under donor heterogeneity |
 
-
-This is a development version (v0.1 in progress). The input layer,
-descriptive layer, count model (`m1dm`, with `m1` for ablation), score layer, visit change and the COMPASS
-adapter are implemented and tested. `cj_from_gatingset()` has never run, the
-pilot benchmark is not finished, and CI has never run. See
-[IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) for each item and its
-evidence, and [docs/SCOPE.md](docs/SCOPE.md) for what is in and out of v0.1.
+**Limitation:** the default Stan model, `m1dm`, covers `RMS` well, including when donors
+vary in marker-specific ways (2026-11-02 benchmark) and passed 100-replicate SBC (`J = 2`,
+seed `20261226`). Its `CPS` intervals are conservative when donors are homogeneous and slightly
+narrow (0.81 to 0.84) under marker-specific donor heterogeneity. `CCS` is experimental: no model
+covered it under donor heterogeneity (coverage 0.27 to 0.39 of nominal 0.90 in generator B), so
+do not treat `CCS` intervals or signs as calibrated. See
+`vignette("glossary", package = "cytoJointR")` for all score definitions.
 
 ## Real-data results and limitations
 
 COMPASS outperforms the default `m1dm` for responder classification on RV144 and TB.
-The numbers come from the outer repo, [cytoJointR-reproducibility](https://github.com/mdmanurung/cytoJointR-reproducibility). Details and sources are in `runs/2026-11-03_realdata/README.md`; the benchmark is in `benchmark/README.md`.
+The numbers come from the outer repo, [cytoJointR-reproducibility](https://github.com/mdmanurung/cytoJointR-reproducibility). Details and sources are in `runs/2026-11-03_realdata/README.md`; the benchmark is in `benchmark/README.md`. *Caveat:* the RV144 real-data numbers below use all 262 donors (including the 131 frozen test donors).
 
 | Data set | AUC, `m1dm` P(RMS > eps), sample level | AUC, COMPASS FS | Donors |
 |---|---|---|---|

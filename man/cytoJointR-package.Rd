@@ -6,7 +6,40 @@
 \alias{cytoJointR-package}
 \title{cytoJointR: donor-paired joint inference for polyfunctional cytokine assays}
 \description{
-Vocabulary follows \code{GLOSSARY.md}; v0.1 scope is \code{docs/SCOPE.md}.
+Donor-paired Bayesian (\code{m1dm} via \code{cmdstanr}) and Stan-free empirical-Bayes
+(\code{c0eb}) inference on exact Boolean marker patterns in intracellular cytokine
+staining (ICS) flow cytometry assays, paired with \code{COMPASS} concordance and
+native MIT \code{MIMOSA2} / MIMOSA-like positivity models.
+}
+\details{
+See \code{vignette("glossary", package = "cytoJointR")} for term and score
+definitions, \code{vignette("cytoJointR", package = "cytoJointR")} for the count
+workflow, and \code{vignette("from-cells", package = "cytoJointR")} for gating and
+fluorescence scores.
+}
+\section{Stability contract (v1.0.0)}{
+
+\itemize{
+\item \strong{Stable}: \code{cj_from_counts()}, \code{cj_from_cells()}, \code{cj_read_fcs()},
+\code{cj_from_gatingset()}, \code{cj_describe()}, \code{cj_fit()}, \code{cj_scores()} (\code{RMS},
+\code{CPS}, \code{poly_absolute}, \code{poly_marginal}, \code{breadth}, \code{marker_magnitude}),
+\code{cj_visit_change()}, \code{cj_fluorescence_scores()} (\code{NICR}, \code{Poly-NICR},
+\code{FIS}), \code{cj_compass()} (\code{missing_control = "drop"}, \code{diagnostics}),
+\code{cj_mimosa2()} (\code{"drop"}, \code{"marginal"}), \code{cj_compass_report()},
+\code{cj_baseline_report()}.
+\item \strong{Experimental} (may change in 1.x): \code{CCS} in \code{cj_scores()}, \code{iw_fs} /
+\code{iw_pfs} in \code{cj_fluorescence_scores()}, \code{cj_compass(missing_control = "donor" | "population")}, \code{cj_mimosa()} (MIMOSA-like, not parity-validated
+against Bioconductor \code{MIMOSA}).
+}
+}
+
+\seealso{
+Useful links:
+\itemize{
+  \item \url{https://github.com/mdmanurung/cytoJointR}
+  \item Report bugs at \url{https://github.com/mdmanurung/cytoJointR/issues}
+}
+
 }
 \author{
 \strong{Maintainer}: Mikhael Manurung \email{mikhael.manurung@gmail.com}

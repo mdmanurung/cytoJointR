@@ -37,13 +37,15 @@ cj_counterfactual(p_u, p_s, bits, tol = 1e-10, max_iter = 10000L)
 cj_scores_from_probs(p_u, p_s, bits, min_functional = NULL)
 
 cj_simulate_cells(
-  donors = 12L,
+  n_donors = 12L,
   cells_per_sample = 1500L,
   markers = c("IFNG", "TNF", "IL2"),
   regime = c("antigen", "polyclonal"),
-  missing_controls = 0.2,
+  missing_control = 0.2,
   seed = 1L,
-  threshold = 0
+  threshold = 0,
+  donors = NULL,
+  missing_controls = NULL
 )
 }
 \arguments{
@@ -95,15 +97,17 @@ markers.}
 warning when supplied; inspect positivity denominators and support
 diagnostics.}
 
-\item{donors}{Number of donors in the synthetic experiment.}
+\item{n_donors}{Number of donors in the synthetic experiment (alias: \code{donors}).}
 
 \item{cells_per_sample}{Acquired cells per observed donor-condition sample.}
 
 \item{regime}{Antigen-specific or polyclonal simulation regime.}
 
-\item{missing_controls}{Fraction of deliberately missing control samples.}
+\item{missing_control}{Fraction of deliberately missing control samples (alias: \code{missing_controls}).}
 
 \item{seed}{Random seed.}
+
+\item{donors, missing_controls}{Deprecated aliases for \code{n_donors} and \code{missing_control}.}
 }
 \value{
 Depending on the function: binary pattern matrix, compressed object,

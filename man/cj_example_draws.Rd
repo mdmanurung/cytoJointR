@@ -5,23 +5,27 @@
 \title{Synthetic posterior draws for examples and tests}
 \usage{
 cj_example_draws(
-  n_donor = 3,
-  n_draw = 200,
+  n_donors = 3,
+  n_draws = 200,
   markers = c("IFNG", "TNF", "IL2"),
   effect = 1,
   visits = c("v1", "v2"),
   stimulations = c("CMV", "SEB"),
   missing_control = character(),
-  seed = 1
+  seed = 1,
+  n_donor = NULL,
+  n_draw = NULL
 )
 }
 \arguments{
-\item{n_donor, n_draw}{Number of donors and draws.}
+\item{n_donors}{Number of donors (alias: \code{n_donor}).}
 
-\item{markers}{Marker names.}
+\item{n_draws}{Number of draws (alias: \code{n_draw}).}
 
-\item{effect}{Multiplier on the stimulated shift in marker log-odds. Use a
-negative value for a suppressive stimulation.}
+\item{markers}{Functional marker names.}
+
+\item{effect}{Shift per visit on the log-odds scale; use a negative value for
+a suppressive stimulation.}
 
 \item{visits}{Visit labels; the second visit has twice the shift.}
 
@@ -30,6 +34,8 @@ negative value for a suppressive stimulation.}
 \item{missing_control}{Contrast ids whose \code{control_sample_id} is set to \code{NA}.}
 
 \item{seed}{Random seed.}
+
+\item{n_donor, n_draw}{Deprecated aliases for \code{n_donors} and \code{n_draws}.}
 }
 \value{
 A \code{cj_draws} object.
@@ -39,6 +45,6 @@ Builds a small \code{cj_draws} with log-normal perturbation of known pattern
 probabilities. Not a model fit.
 }
 \examples{
-d <- cj_example_draws(n_draw = 10)
+d <- cj_example_draws(n_draws = 10)
 dim(d$p)
 }

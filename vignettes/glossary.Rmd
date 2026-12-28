@@ -1,0 +1,62 @@
+---
+title: "Glossary and Score Definitions"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Glossary and Score Definitions}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+Donor-paired inference on polyfunctional intracellular cytokine/function assays:
+how stimulation changes the distribution of exact marker patterns within donors,
+relative to each donor's matched control sample.
+
+## Samples and design
+
+- **Donor**: The biological replicate; one person or animal contributing samples.
+- **Visit**: One sampling occasion of a donor; all samples of a donor at one visit share that visit's control sample.
+- **Parent population**: The gated cell population whose cells are classified into patterns, such as CD4+ T cells.
+- **Stimulation**: A named treatment applied to an aliquot, such as CMV peptide pool or SEB.
+- **Control sample**: The unstimulated aliquot of a donor at a visit (`condition == "control"` by default, or mapped via `control =`); it may serve several stimulations.
+- **Missing control**: A stimulated sample with no valid (`N > 0`) control sample at its visit. Net scores stay `unavailable`. COMPASS can still run it (`cj_compass(missing_control = "donor" | "population")`); `control_source` records which control was used.
+- **Contrast**: One stimulated sample paired with its control sample; the unit a net score describes.
+
+## Patterns and markers
+
+- **Functional marker**: A measured cell function such as IFNG, TNF, IL2 or CD107a.
+- **Pattern**: One exact Boolean combination over all functional markers, including the all-negative state; every cell falls in exactly one of the $2^J$ patterns.
+- **Degree** ($d_k$): The number of positive markers in pattern $k$.
+- **Polyfunctional**: A pattern with degree 2 or more ($d_k \ge 2$).
+
+## Probabilities and net scores
+
+- **Background**: The fitted pattern probabilities of a control sample ($p_U$).
+- **Net score**: A signed stimulated-minus-background quantity for one contrast, never clipped.
+- **Visit change**: The difference in one net score between two visits of the same donor and stimulation (`cj_visit_change()`).
+- **Display-only value**: A derived value, such as a clipped net score (`net_percent_display`), shown in plots only and never used for inference.
+
+For aligned stimulated ($p_S$) and control ($p_U$) posterior pattern probabilities,
+positive mass $q_c = \sum_{d_k \ge 1} p_{ck}$, and IPF counterfactual $p_{\mathrm{cf}}$:
+
+| Score | Formula | Units | Status |
+|---|---|---|---|
+| `RMS` | $q_S - q_U$ | fraction | Stable |
+| `poly_absolute` | $\sum_{d_k \ge 2} (p_{Sk} - p_{Uk})$ | fraction | Stable |
+| `poly_marginal` | $\sum_{d_k \ge 2} (p_{\mathrm{cf},k} - p_{Uk})$ | fraction | Stable |
+| `CPS` | $\sum_{d_k \ge 2} (p_{Sk}/q_S - p_{Uk}/q_U)$ | conditional fraction | Stable |
+| `CCS` | $\sum_{d_k \ge 2} (p_{Sk} - p_{\mathrm{cf},k})$ | fraction | Experimental |
+| `breadth` | $\sum_{d_k \ge 1} d_k (p_{Sk}/q_S - p_{Uk}/q_U)$ | functions / positive cell | Stable |
+| `marker_magnitude` | $\sum_{b_{kj}=1} (p_{Sk} - p_{Uk})$ | fraction | Stable |
+
+## Fluorescence and gating
+
+- **Pooled gate**: One threshold per marker (`cj_gate()`), found on all control events pooled across donors and visits (or per batch with `by =`) on a stated transform.
+- **Threshold** ($t_j$): The transformed-fluorescence value above which marker $j$ is positive.
+- **Excess** ($X_j - t_j$): Transformed fluorescence above the threshold (positive for a positive cell).
+- **Conditional intensity** ($I_{ckj}$): Mean excess of marker $j$ among cells of pattern $k$ in condition $c$.
+- **Burden** ($B_{cj}$): $\sum_{k:\,b_{kj}=1} p_{ck} I_{ckj}$, the mean of $(X_j - t_j)\mathbf{1}[X_j > t_j]$ over all parent events.
+- **NICR** (net integrated cytokine response): $B_{Sj} - B_{Uj}$, signed per marker (never summed across channels).
+- **Poly-NICR**: NICR restricted to patterns of degree $\ge 2$.
+- **Frequency and intensity parts**: Exact algebraic split $\Delta B_k = \Delta p_k (I_S + I_U)/2 + \Delta I_k (p_S + p_U)/2$ per pattern.
+- **FIS** (fixed-reference intensity shift): $\sum_k w_{kj} (I_{Skj} - I_{Ukj})$ with common fixed weights $w_{kj}$.
+- **Intensity-weighted FS / PFS** (`iw_fs`, `iw_pfs`; **experimental**): COMPASS FS/PFS weights applied to net burden $\Delta B_{kj}$ per marker.

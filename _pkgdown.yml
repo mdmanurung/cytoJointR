@@ -2,3 +2,26 @@ url: ~
 destination: _site
 template:
   bootstrap: 5
+
+reference:
+  - title: "Ingest, gate & describe"
+    contents:
+      - cj_read_fcs
+      - cj_gate
+      - cj_data
+      - cj_describe
+  - title: "Call responders"
+    contents:
+      - cj_call_poly
+      - cj_call_mimosa2
+      - cj_call_compass
+  - title: "Fit, score & report"
+    contents:
+      - cj_fit
+      - cj_scores
+      - cj_visit_change
+      - cj_report
+      - cj_simulate
+  - title: "Visualize"
+    contents:
+      - starts_with("plot.")

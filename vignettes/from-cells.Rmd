@@ -46,16 +46,18 @@ Two readers build `cells` from cytometry files. `cj_read_fcs()` reads one FCS
 file per sample, applies the file's own spillover matrix and keeps the chosen
 markers, by channel name or exact channel description. The files must hold the
 parent population only, for example CD4 T cells exported from FlowJo.
-`cytoJointR:::cj_read_gatingset()` takes the events of one gated population of a
-flowWorkspace `GatingSet`, for data gated in FlowJo (imported with CytoML) or
-with an openCyto template. Neither reader transforms; choose the transform in
-`cj_gate()`, and use `transform = "none"` for GatingSet data that are already
-transformed.
+`cj_data(gs, node = "CD4", markers = ..., events = TRUE)` extracts the events of
+one gated population of a flowWorkspace `GatingSet`, for data gated in FlowJo
+(imported with CytoML) or with an openCyto template. Neither reader transforms;
+choose the transform in `cj_gate()`, and use `transform = "none"` for GatingSet
+data that are already transformed.
 
 ```{r read, eval = FALSE}
 files <- list.files("exports/CD4", pattern = "\\.fcs$", full.names = TRUE)
 cells <- cj_read_fcs(files, c(IFNG = "IFNg BV421", TNF = "TNFa PE", IL2 = "IL2 APC"))
-cells <- cytoJointR:::cj_read_gatingset(gs, "CD4", c(IFNG = "IFNg BV421", TNF = "TNFa PE", IL2 = "IL2 APC"))
+cells <- cj_data(gs, node = "CD4",
+                 markers = c(IFNG = "IFNg BV421", TNF = "TNFa PE", IL2 = "IL2 APC"),
+                 events = TRUE)
 ```
 
 The simulator calls the unstimulated sample `"unstim"`. The package wants
@@ -187,13 +189,13 @@ dim(x$intensity$sx)  # sample x pattern x marker
 
 ## Fluorescence-aware scores
 
-`cj_scores(by = "intensity", )` returns one row per donor, stimulation, visit and
+`cj_scores(x, by = "intensity")` returns one row per donor, stimulation, visit and
 marker. All scores are descriptive: plug-in estimates from the events, in
 transformed fluorescence units per parent cell. Donors without a control are
 listed and omitted.
 
 ```{r fluor}
-fs <- cj_scores(by = "intensity", x, n_boot = 100, seed = 1)
+fs <- cj_scores(x, by = "intensity", n_boot = 100, seed = 1)
 head(fs[c("donor_id", "marker", "nicr", "nicr_lo", "nicr_hi", "poly_nicr", "iw_pfs")], 6)
 ```
 
@@ -216,7 +218,7 @@ with(fs, max(abs(nicr - nicr_freq - nicr_int - nicr_unmatched)))
   net burden of each marker in each subset instead of a response probability.
 
 ```{r fis}
-fs1 <- cj_scores(by = "intensity", x, reference = "single")
+fs1 <- cj_scores(x, by = "intensity", reference = "single")
 table(fis_available = !is.na(fs1$fis))
 ```
 
@@ -283,11 +285,11 @@ cj_call_compass(x, missing_control = "donor", iterations = 200, replications = 2
 ```
 
 Existing `polyICSFlow::extractCellCounts()` tables can also be imported into a
-`cj_data` object with `cytoJointR:::cj_from_polyicsflow()`.
+`cj_data` object directly with `cj_data(tab, samples, markers)`.
 
 ## Magnitudes beside COMPASS calls
 
-COMPASS says who responds, not how large the response is. `cj_report(type = "compass", )`
+COMPASS says who responds, not how large the response is. `cj_report(x, type = "compass")`
 puts the cytoJointR magnitude and a 90% interval beside each COMPASS call, one
 row per donor, stimulation and visit. The default magnitude is C0-EB, an
 empirical-Bayes pooled conjugate model: it needs no Stan and runs in seconds.
@@ -298,9 +300,10 @@ carries NICR and Poly-NICR with a cell bootstrap, per marker, in
 `attr(, "markers")`.
 
 ```{r report, eval = has_compass}
-rep <- cj_report(type = "compass", cells, markers, samples, transform = "none", control = "unstim",
-                         gate_args = list(method = "quantile"), n_boot = 50,
-                         compass_args = list(iterations = 200, replications = 2))
+rep <- cj_report(cells, type = "compass", markers = markers, samples = samples,
+                 transform = "none", control = "unstim",
+                 gate_args = list(method = "quantile"), n_boot = 50,
+                 compass_args = list(iterations = 200, replications = 2))
 rep
 rep[c("donor_id", "compass_response_degree1", "rms", "rms_lower", "rms_upper", "concordance")]
 head(attr(rep, "markers")[c("contrast_id", "marker", "nicr", "nicr_lo", "nicr_hi")], 4)
@@ -312,11 +315,11 @@ head(attr(rep, "markers")[c("contrast_id", "marker", "nicr", "nicr_lo", "nicr_hi
 lower end of the RMS interval lies above `magnitude_floor` (default `1e-4`).
 `response_without_magnitude` and `magnitude_without_response` mark rows to look
 at. They are prompts, not errors: a call and an interval answer different
-questions. In simulation (`?cj_report_compass` has the numbers), C0-EB and
-`m1dm` rank donor RMS better than COMPASS FS within a data set, also at a rare,
-weak response, where plain C0 does not. The intervals describe the sampled
-donor-visit only, and CPS from C0 or C0-EB should not be used (take it from
-`m1dm`).
+questions. In simulation (`?cj_report` and the reproducibility repo have the
+numbers), C0-EB and `m1dm` rank donor RMS better than COMPASS FS within a data
+set, also at a rare, weak response, where plain C0 does not. The intervals
+describe the sampled donor-visit only, and CPS from C0 or C0-EB should not be
+used (take it from `m1dm`).
 
 ```{r report-plot, eval = has_compass, fig.height = 3.5}
 plot(rep)
@@ -325,15 +328,16 @@ plot(rep)
 Position is the RMS with its interval; colour is the COMPASS response
 probability; triangles are discordant rows.
 
-## Everything at once
+## End-to-end Stan-free pipeline
 
-`cytoJointR:::cj_quickstart()` chains gate, data, description, fluorescence scores,
-`cj_call_poly()`, and (when installed) COMPASS. Add `fit = TRUE` (and `epsilon`)
-to also run `cj_fit()` (Stan-free `method = "eb"` by default, or
-`fit_args = list(method = "stan")` for CmdStan) and `cj_scores()`.
+The full public workflow from gated cells to EB model fit, signed scores,
+fluorescence scores, and polyfunctionality calls takes five lines:
 
-```{r quickstart}
-qs <- cytoJointR:::cj_quickstart(cells, markers, samples, transform = "none", control = "unstim",
-                    run = character())
-names(qs)
+```{r e2e-pipeline}
+g   <- cj_gate(cells, markers, samples, transform = "none", control = "unstim")
+dat <- cj_data(cells, samples = samples, gate = g)
+pe  <- cj_call_poly(dat)
+fit <- cj_fit(dat, seed = 1)
+sc  <- cj_scores(fit)
+head(sc[sc$score == "RMS", c("contrast_id", "estimate", "lower", "upper", "p_positive")], 4)
 ```

@@ -36,10 +36,10 @@ sim$data$provenance$generator
 ```
 
 The simulator returns a `cj_data`. With your own data, build one with
-`cj_data()`. It takes a long table of raw integer counts (one row per
-sample and pattern) and a sample table, and it checks both.
-`cj_data()`, `cytoJointR:::cj_from_polyicsflow()` and `cj_data()` end in
-the same constructor. A two-marker example:
+`cj_data()`. It accepts a long table of raw integer counts (one row per
+sample and pattern), a cell-level event table, a `GatingSet`, or a
+`polyICSFlow` `MarkerComb` table, and validates them into the same `cj_data`
+object. A two-marker example:
 
 ```{r from-counts-small}
 tab <- data.frame(
@@ -82,8 +82,8 @@ table(display_only = dsc$patterns$display_only)
 The plots use the signed values.
 
 ```{r describe-plots}
-plot(type = "heatmap", x, contrast = "D01_v1_CD4_CMV")
-plot(x, "at_least")
+plot(x, type = "heatmap", contrast = "D01_v1_CD4_CMV")
+plot(x, type = "at_least")
 ```
 
 The pairwise scatters work from events, not counts.
@@ -157,7 +157,8 @@ with `status = "not_estimable"` and a `reason`, and `ccs_gate = NULL` switches
 the gate off. Draws without counts give `status = "support_unknown"`.
 
 Epsilon is the smallest effect you would call meaningful, in the units of the
-score. You must choose it before looking at the results; there is no default.
+score. When omitted, `cj_scores()` defaults to `5e-4`; for confirmatory work,
+choose domain-specific thresholds explicitly before inspecting results.
 For each score the function returns three probabilities that sum to one:
 
 * `p_positive`: P(score > epsilon), a clear increase over control.
@@ -196,12 +197,12 @@ A draw where the counterfactual solver fails is kept and counted in
 
 ## Patterns
 
-`cj_scores(by = "pattern", )` splits RMS, CPS or CCS into exact-pattern contributions. They
+`cj_scores(fit, by = "pattern")` splits RMS, CPS or CCS into exact-pattern contributions. They
 add up to the global score in every draw. Posterior means add up; interval
 bounds do not.
 
 ```{r patterns, eval = has_stan}
-pt <- cj_scores(by = "pattern", fit, "RMS", c(RMS = 0.005))
+pt <- cj_scores(fit, epsilon = c(RMS = 0.005), by = "pattern", score = "RMS")
 head(subset(pt, contrast_id == "D01_v1_CD4_CMV" & status != "unavailable",
             c(pattern, degree, estimate, lower, upper, p_positive)))
 ```

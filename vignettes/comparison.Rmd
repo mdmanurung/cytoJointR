@@ -26,26 +26,25 @@ the numbers differ and why.
 |---|---|---|---|
 | COMPASS | Functionality score (FS) | `cj_call_compass()` returns native `compass_FS`; fast pure-MIT EB: `cj_call_poly()` (`poly_FS`); signed scores: `cj_scores()` (`RMS`, `CPS`, `CCS`, ...) | adapter and own models |
 | COMPASS | Polyfunctionality score (PFS) | `cj_call_compass()` returns native `compass_PFS`; fast pure-MIT EB: `cj_call_poly()` (`poly_PFS`) and baseline-adjusted `cj_call_mimosa2(positive = "all")` (`mimosa2_PFS`); own: `poly_absolute`, `poly_marginal`, `breadth` | adapter and own models |
-| COMPASS | `Response()` | `cj_call_compass()` returns `compass_response_degree1` and `compass_response_degree2`; own: `p_positive` per pattern from `cj_scores(by = "pattern", )` | adapter and own model |
-| COMPASS | Mean-gamma heatmap | `plot()` draws COMPASS's own; own: `cytoJointR:::cj_plot_response_heatmap()` | adapter and own plot |
+| COMPASS | `Response()` | `cj_call_compass()` returns `compass_response_degree1` and `compass_response_degree2`; own: `p_positive` per pattern from `cj_scores(fit, by = "pattern")` | adapter and own model |
+| COMPASS | Mean-gamma heatmap | `plot(cc)` draws COMPASS's own; own: `plot(x, type = "heatmap")` | adapter and own plot |
 | COMPASS | Posterior differences | `COMPASS::PosteriorDiff()` works on `cj_call_compass()$fits`; own: `cj_scores()` and `cj_visit_change()` give signed draws-based differences | adapter (not wrapped) and own model |
-| COMPASS | Category filters | `cj_call_compass(category_filter=)` applies COMPASS's default and reports what it removed in `$filters` | adapter |
-| COMPASS | `GatingSet` input | `cj_data()`; **not verified**, see below | unverified |
+| COMPASS | Category filters | `cj_call_compass(x, category_filter = ...)` applies COMPASS's default and reports what it removed in `$filters` | adapter |
+| COMPASS | `GatingSet` input | `cj_data(gs, node = ...)`; **not verified**, see below | unverified |
 | COMPASS | Shiny app | none | deferred |
-| polyICSFlow | Marker positivity | `cj_data(thresholds=)` and `cytoJointR:::cj_plot_pattern_scatter()` | own |
-| polyICSFlow | `MarkerComb` table | `cytoJointR:::cj_from_polyicsflow()` reads `extractCellCounts()` output | adapter (tested on a hand-built table only) |
+| polyICSFlow | Marker positivity | `cj_data(cells, samples, markers, thresholds = ...)` | own |
+| polyICSFlow | `MarkerComb` table | `cj_data()` reads `extractCellCounts()` output automatically | adapter (tested on a hand-built table only) |
 | polyICSFlow | Background-subtracted percentages | `cj_describe()$patterns$net_percent` (signed) and `net_percent_display` (clipped) | own |
-| polyICSFlow | Heatmap | `plot(type = "heatmap", )` | own |
-| polyICSFlow | Exactly-n and at-least-n bars | `plot(type = "exactly" / "at_least")` | own |
-| polyICSFlow | 2D scatters | `cytoJointR:::cj_plot_pattern_scatter()` | own |
+| polyICSFlow | Heatmap | `plot(x, type = "heatmap")` | own |
+| polyICSFlow | Exactly-n and at-least-n bars | `plot(x, type = "exactly" / "at_least")` | own |
 
 Two limits on that table.
 
 * Shiny is deferred. Nothing in the package serves an interactive app.
-* `cj_data()` is unverified. `flowWorkspace` segfaults on the
+* `GatingSet` ingestion in `cj_data()` is unverified. `flowWorkspace` segfaults on the
   development host, even after rebuilding its dependency chain from source,
-  so the function has never run. Use `cj_data()` or
-  `cj_data()` if you can export counts or events yourself.
+  so that path has never run. Export counts or cell-level events and pass them
+  to `cj_data()` instead.
 
 ## Where the numbers differ
 

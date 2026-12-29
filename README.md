@@ -18,21 +18,9 @@ cmdstanr::install_cmdstan()
 ```
 
 `cmdstanr` is in `Suggests`: Stan-free workflows (`cj_fit(method = "eb")`,
-`cj_call_poly()`, `cj_call_mimosa2()`, `cj_call_mimosa()`, `cj_gate()`,
-`cj_describe()`, `cj_scores_intensity()`, `cj_report_compass()`, and
-`cj_report_baseline()`) work without CmdStan. `COMPASS` (Bioconductor) and
-`openCyto` are optional too.
-
-## API overview
-
-Exports are organized into six verb families:
-
-- **Ingest & build:** `cj_read_fcs()`, `cj_read_gatingset()`, `cj_from_counts()`, `cj_from_cells()`, `cj_from_gatingset()`, `cj_from_polyicsflow()`, `cj_subset()`.
-- **Gate:** `cj_gate()`, `cj_cofactor()`.
-- **Fit:** `cj_fit(method = "eb" | "stan" | "dirichlet")`, `cj_default_priors()`, `cj_prior_predict()`.
-- **Call:** `cj_call_poly()`, `cj_call_mimosa()`, `cj_call_mimosa2()`, `cj_call_compass()`.
-- **Score:** `cj_scores()`, `cj_scores_markers()`, `cj_scores_patterns()`, `cj_scores_intensity()`, `cj_score_draws()`, `cj_visit_change()`, `cj_describe()`.
-- **Report & plot:** `cj_report_compass()`, `cj_report_baseline()`, `cj_quickstart()`, `cj_plot_*()`.
+`cj_call_poly()`, `cj_call_mimosa2()`, `cj_gate()`, `cj_describe()`,
+`cj_scores(by = "intensity")`, and `cj_report()`) work without CmdStan.
+`COMPASS` (Bioconductor) and `openCyto` are optional too.
 
 ## Example
 
@@ -100,7 +88,7 @@ Summary across capabilities and benchmarks in [cytoJointR-reproducibility](https
 |---|---|---|---|---|---|---|
 | **Statistical core** | Subset Beta-Binomial EM (`cj_call_poly`), EB/Stan hierarchical (`cj_fit`), MIT `MIMOSA2` | Bayesian hierarchical MCMC on $2^J$ subsets | Beta-Binomial mixture (1 subset) | 11-component Beta-Binomial EM (1 subset) | Descriptive Boolean enumeration | Permutation tests / Polyfunctionality Index |
 | **Exact $2^J$ Boolean subsets** | **Yes** (single- & multi-visit) | Yes (single-visit) | No (collapsed) | No (collapsed) | Yes (descriptive) | Yes (descriptive) |
-| **Multi-visit / baseline adjustment** | **Yes** (`cj_visit_change()`, `cj_call_mimosa2(positive="all")`, `cj_report_baseline()`) | No (1 stim × 1 visit; calls pre-existing as positive) | No (1 visit) | Yes (2 visits, collapsed subset only) | No | Group-level only |
+| **Multi-visit / baseline adjustment** | **Yes** (`cj_visit_change()`, `cj_call_mimosa2()`, `cj_report(type = "baseline")`) | No (1 stim × 1 visit; calls pre-existing as positive) | No (1 visit) | Yes (2 visits, collapsed subset only) | No | Group-level only |
 | **Signed, unclipped net magnitudes + CIs** | **Yes** (`RMS`, `CPS`, `breadth`, `marker_magnitude`; never clipped) | No (unsigned FS/PFS) | No (binary call) | No (binary call) | No (**clipped at 0** → biases means upward) | No (clipped via Pestle) |
 | **Continuous fluorescence (FI)** | **Yes** (`NICR`, `Poly-NICR`, `FIS`, freq-vs-intensity split) | No (binary gates) | No | No | No | No |
 | **Missing-control handling** | **Yes** (`"marginal"` 24/24 held-out cells; `control_source` provenance; `N=0` → `NA`) | Drops or uncalibrated fallback | Drops | Crashes on missing control | Drops / `NA` | Manual |

@@ -207,16 +207,12 @@ gate_cut_mindensity <- function(x, marker, ...) {
 #'   `batch_of_sample`, `batch_n_control`, `control_batch`. Draw it with [cj_plot_gate()].
 #' @export
 #' @examples
-#' sim <- cj_simulate_cells(n_donors = 6, cells_per_sample = 400, seed = 1)
+#' sim <- cj_simulate(n_donors = 6, type = "cells", cells_per_sample = 400, seed = 1)
 #' samples <- unique(sim$cells[c("sample_id", "donor_id", "condition")])
 #' g <- cj_gate(sim$cells, c("IFNG", "TNF", "IL2"), samples, method = "quantile",
 #'              transform = "none", control = "unstim")
 #' g
-#'
-#' # Heavy-tailed marker: "auto" switches that marker to the control quantile.
-#' s <- cj_simulate_gate_cells(c("clean", "skewed"), c("A", "B"), seed = 1)
-#' cj_gate(s$cells, c("A", "B"), s$samples, method = "auto", transform = "none",
-#'         control = "unstim")
+#' plot(g)
 cj_gate <- function(cells, markers, samples, method = c("tail", "mindensity", "quantile", "manual", "auto"),
                     thresholds = NULL, transform = NULL, cofactor = NULL, control = "control",
                     probs = 0.999, tail_p = 0.001, by = NULL, min_batch_events = 1000L,
@@ -372,13 +368,7 @@ print.cj_gate <- function(x, ...) {
 #'
 #' @param gate A `cj_gate`.
 #' @return A ggplot2 object.
-#' @export
-#' @examples
-#' sim <- cj_simulate_cells(n_donors = 6, cells_per_sample = 400, seed = 1)
-#' samples <- unique(sim$cells[c("sample_id", "donor_id", "condition")])
-#' g <- cj_gate(sim$cells, c("IFNG", "TNF"), samples, method = "quantile",
-#'              transform = "none", control = "unstim")
-#' cj_plot_gate(g)
+#' @keywords internal
 cj_plot_gate <- function(gate) {
   stopifnot(inherits(gate, "cj_gate"))
   X <- gate$control_values

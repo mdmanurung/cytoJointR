@@ -100,13 +100,4 @@ the replicates for any group comparison. It needs \code{keep_events = TRUE} in
 score.
 }
 
-\examples{
-sim <- cj_simulate_cells(n_donors = 6, cells_per_sample = 300, seed = 1)
-samples <- unique(sim$cells[c("sample_id", "donor_id", "condition")])
-samples$visit <- factor("v1")
-samples$parent_population <- "CD4"
-x <- cj_from_cells(sim$cells, c("IFNG", "TNF", "IL2"), samples, transform = "none",
-                   control = "unstim", method = "quantile")
-fs <- cj_scores_intensity(x, n_boot = 20, seed = 1)
-head(fs[c("donor_id", "marker", "nicr", "poly_nicr", "nicr_lo", "nicr_hi")])
-}
+\keyword{internal}

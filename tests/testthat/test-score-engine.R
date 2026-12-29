@@ -64,7 +64,7 @@ test_that("the engine is computed once per object", {
   d <- cytoJointR:::cj_example_draws(n_draws = 20)
   cytoJointR:::score_engine(d)
   first <- cytoJointR:::.engine_cache$val$eng
-  cj_scores(d, EPS); cj_scores_markers(d, 0.005)
+  cj_scores(d, EPS); cytoJointR:::cj_scores_markers(d, 0.005)
   expect_identical(cytoJointR:::.engine_cache$val$eng, first)
   d2 <- cytoJointR:::cj_example_draws(n_draws = 20, seed = 2)
   expect_false(identical(cytoJointR:::score_engine(d2), first))

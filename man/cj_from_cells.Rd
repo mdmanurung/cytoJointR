@@ -70,12 +70,4 @@ batch's cut minus the pooled cut. One threshold (the pooled cut) then applies
 to all samples, and \code{sx}, \code{ss} and the stored events are relative to each
 batch's own cut.
 }
-\examples{
-sim <- cj_simulate_cells(n_donors = 6, cells_per_sample = 300, seed = 1)
-samples <- unique(sim$cells[c("sample_id", "donor_id", "condition")])
-samples$visit <- factor("v1")
-samples$parent_population <- "CD4"
-x <- cj_from_cells(sim$cells, c("IFNG", "TNF", "IL2"), samples,
-                   transform = "none", control = "unstim", method = "quantile")
-x
-}
+\keyword{internal}

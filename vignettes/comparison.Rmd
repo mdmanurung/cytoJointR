@@ -26,26 +26,26 @@ the numbers differ and why.
 |---|---|---|---|
 | COMPASS | Functionality score (FS) | `cj_call_compass()` returns native `compass_FS`; fast pure-MIT EB: `cj_call_poly()` (`poly_FS`); signed scores: `cj_scores()` (`RMS`, `CPS`, `CCS`, ...) | adapter and own models |
 | COMPASS | Polyfunctionality score (PFS) | `cj_call_compass()` returns native `compass_PFS`; fast pure-MIT EB: `cj_call_poly()` (`poly_PFS`) and baseline-adjusted `cj_call_mimosa2(positive = "all")` (`mimosa2_PFS`); own: `poly_absolute`, `poly_marginal`, `breadth` | adapter and own models |
-| COMPASS | `Response()` | `cj_call_compass()` returns `compass_response_degree1` and `compass_response_degree2`; own: `p_positive` per pattern from `cj_scores_patterns()` | adapter and own model |
-| COMPASS | Mean-gamma heatmap | `cj_plot_compass()` draws COMPASS's own; own: `cj_plot_response_heatmap()` | adapter and own plot |
+| COMPASS | `Response()` | `cj_call_compass()` returns `compass_response_degree1` and `compass_response_degree2`; own: `p_positive` per pattern from `cj_scores(by = "pattern", )` | adapter and own model |
+| COMPASS | Mean-gamma heatmap | `plot()` draws COMPASS's own; own: `cytoJointR:::cj_plot_response_heatmap()` | adapter and own plot |
 | COMPASS | Posterior differences | `COMPASS::PosteriorDiff()` works on `cj_call_compass()$fits`; own: `cj_scores()` and `cj_visit_change()` give signed draws-based differences | adapter (not wrapped) and own model |
 | COMPASS | Category filters | `cj_call_compass(category_filter=)` applies COMPASS's default and reports what it removed in `$filters` | adapter |
-| COMPASS | `GatingSet` input | `cj_from_gatingset()`; **not verified**, see below | unverified |
+| COMPASS | `GatingSet` input | `cj_data()`; **not verified**, see below | unverified |
 | COMPASS | Shiny app | none | deferred |
-| polyICSFlow | Marker positivity | `cj_from_cells(thresholds=)` and `cj_plot_pattern_scatter()` | own |
-| polyICSFlow | `MarkerComb` table | `cj_from_polyicsflow()` reads `extractCellCounts()` output | adapter (tested on a hand-built table only) |
+| polyICSFlow | Marker positivity | `cj_data(thresholds=)` and `cytoJointR:::cj_plot_pattern_scatter()` | own |
+| polyICSFlow | `MarkerComb` table | `cytoJointR:::cj_from_polyicsflow()` reads `extractCellCounts()` output | adapter (tested on a hand-built table only) |
 | polyICSFlow | Background-subtracted percentages | `cj_describe()$patterns$net_percent` (signed) and `net_percent_display` (clipped) | own |
-| polyICSFlow | Heatmap | `cj_plot_pattern_heatmap()` | own |
-| polyICSFlow | Exactly-n and at-least-n bars | `cj_plot_degree_bars(type = "exactly" / "at_least")` | own |
-| polyICSFlow | 2D scatters | `cj_plot_pattern_scatter()` | own |
+| polyICSFlow | Heatmap | `plot(type = "heatmap", )` | own |
+| polyICSFlow | Exactly-n and at-least-n bars | `plot(type = "exactly" / "at_least")` | own |
+| polyICSFlow | 2D scatters | `cytoJointR:::cj_plot_pattern_scatter()` | own |
 
 Two limits on that table.
 
 * Shiny is deferred. Nothing in the package serves an interactive app.
-* `cj_from_gatingset()` is unverified. `flowWorkspace` segfaults on the
+* `cj_data()` is unverified. `flowWorkspace` segfaults on the
   development host, even after rebuilding its dependency chain from source,
-  so the function has never run. Use `cj_from_counts()` or
-  `cj_from_cells()` if you can export counts or events yourself.
+  so the function has never run. Use `cj_data()` or
+  `cj_data()` if you can export counts or events yourself.
 
 ## Where the numbers differ
 
@@ -69,9 +69,9 @@ compared as if they were. The adapter never relabels one as the other. See
 # pattern, which COMPASS's heatmap cannot draw. Weaken the stimulation effect.
 args <- list(n_donors = 10, markers = c("IFNG", "TNF", "IL2"), stimulations = "CMV",
              visits = "v1", N = 1500, seed = 3)
-gamma <- do.call(cj_simulate_counts, args)$truth$gamma
+gamma <- do.call(cj_simulate, args)$truth$gamma
 gamma["stim_CMV", ] <- gamma["stim_CMV", ] - 1.7
-x <- do.call(cj_simulate_counts, c(args, list(truth = list(gamma = gamma))))$data
+x <- do.call(cj_simulate, c(args, list(truth = list(gamma = gamma))))$data
 p <- cj_describe(x)$patterns
 neg <- p[p$display_only, c("contrast_id", "pattern", "net_percent", "net_percent_display")]
 head(neg)
@@ -100,7 +100,7 @@ native `COMPASSResult` objects are in `cc$fits`, so any COMPASS function
 works on them.
 
 ```{r compass-plot, eval = has_compass, fig.height = 5}
-cj_plot_compass(cc)
+plot(cc)
 ```
 
 Side by side with the signed score of the same contrast, when CmdStan is

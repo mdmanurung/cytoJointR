@@ -7,15 +7,12 @@
 cj_scores_markers(x, epsilon, level = 0.9, max_failure = 0.01)
 }
 \arguments{
-\item{x}{A \code{cj_draws} or \code{cj_fit}.}
+\item{x}{A \code{cj_draws} or \code{cj_fit} (from \code{\link[=cj_fit]{cj_fit()}}), or a \code{cj_data} from
+\code{\link[=cj_data]{cj_data()}} on cells when \code{by = "intensity"}.}
 
 \item{epsilon}{One nonnegative number on the fraction scale.}
 
-\item{level}{Probability mass of the credible interval.}
-
-\item{max_failure}{Largest tolerated fraction of failed draws per contrast.
-Above it the summary is withheld and \code{status} says so. Failed draws are
-counted in \code{n_failed} and \code{failure_fraction}, never hidden.}
+\item{level}{Credible or bootstrap interval probability (default \code{0.9}).}
 }
 \value{
 A data frame like \code{\link[=cj_scores]{cj_scores()}} for \code{marker_magnitude}, plus
@@ -26,6 +23,4 @@ Net marginal frequency of each functional marker per contrast. A cell
 positive for several markers counts in each of them, so these views
 overlap and do not sum to RMS or any other global score.
 }
-\examples{
-cj_scores_markers(cj_fit(cj_example(), method = "dirichlet", n_draws = 50, seed = 1), epsilon = 0.005)
-}
+\keyword{internal}

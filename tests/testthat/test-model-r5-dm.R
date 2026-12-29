@@ -1,7 +1,7 @@
 # Rung 5: Dirichlet-multinomial sample residual (model = "m1dm").
 
 dm_sim <- function(phi, seed) {
-  cj_simulate_counts(n_donors = 12, N = 5000, donor_visit = FALSE, truth = list(phi = phi), seed = seed)
+  cytoJointR:::cj_simulate_counts(n_donors = 12, N = 5000, donor_visit = FALSE, truth = list(phi = phi), seed = seed)
 }
 
 test_that("the R Dirichlet-multinomial log-likelihood equals the Stan one", {
@@ -12,11 +12,11 @@ test_that("the R Dirichlet-multinomial log-likelihood equals the Stan one", {
 })
 
 test_that("the simulator keeps mu and p, and phi = Inf is plain M1", {
-  a <- cj_simulate_counts(n_donors = 4, N = 2000, seed = 5)
+  a <- cytoJointR:::cj_simulate_counts(n_donors = 4, N = 2000, seed = 5)
   expect_identical(a$mu, a$p)
-  b <- cj_simulate_counts(n_donors = 4, N = 2000, truth = list(phi = Inf), seed = 5)
+  b <- cytoJointR:::cj_simulate_counts(n_donors = 4, N = 2000, truth = list(phi = Inf), seed = 5)
   expect_identical(a[names(a) != "design"], b[names(b) != "design"])
-  c <- cj_simulate_counts(n_donors = 4, N = 2000, truth = list(phi = 50), seed = 5)
+  c <- cytoJointR:::cj_simulate_counts(n_donors = 4, N = 2000, truth = list(phi = 50), seed = 5)
   expect_identical(c$mu, a$mu)
   expect_false(isTRUE(all.equal(c$p, c$mu)))
   expect_equal(unname(rowSums(c$p)), rep(1, nrow(c$p)))
@@ -52,7 +52,7 @@ test_that("with phi = Inf data, inv_phi concentrates near 0", {
 
 test_that("model = \"m1\" is the multinomial model, without sample residual", {
   skip_if_no_stan()
-  sim <- cj_simulate_counts(n_donors = 10, N = 5000, donor_visit = FALSE, seed = 11)
+  sim <- cytoJointR:::cj_simulate_counts(n_donors = 10, N = 5000, donor_visit = FALSE, seed = 11)
   fit <- cj_fit(sim$data, model = "m1", chains = 4, seed = 1, donor_visit = FALSE, method = "stan")
   expect_false(any(grepl("^(inv_)?phi", dimnames(fit$engine_fit$draws())$variable)))
   expect_identical(fit$design$overdispersed, 0L)
@@ -64,9 +64,9 @@ test_that("model = \"m1\" is the multinomial model, without sample residual", {
 })
 
 test_that("cj_prior_predict draws inv_phi for m1dm only", {
-  sim <- cj_simulate_counts(n_donors = 4, seed = 1)
-  a <- cj_prior_predict(sim$data, n_draws = 20, seed = 2)
-  b <- cj_prior_predict(sim$data, n_draws = 20, model = "m1", seed = 2)
+  sim <- cytoJointR:::cj_simulate_counts(n_donors = 4, seed = 1)
+  a <- cytoJointR:::cj_prior_predict(sim$data, n_draws = 20, seed = 2)
+  b <- cytoJointR:::cj_prior_predict(sim$data, n_draws = 20, model = "m1", seed = 2)
   expect_length(a$meta$inv_phi, 20)
   expect_true(all(a$meta$inv_phi >= 0))
   expect_null(b$meta$inv_phi)

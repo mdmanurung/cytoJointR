@@ -53,26 +53,21 @@ mirror_null_call <- function(s, alpha = 0.10) {
 #' @param visit Optional visit level(s) to analyse; `NULL` (default) runs all
 #'   visits present in `x$contrasts`.
 #' @param fdr Global Newton q-value threshold for `poly_response` (default `0.01`).
-#' @param mirror_fdr Target empirical FDP for `mirror_response` (default `0.10`).
-#' @param min_pos_cells Minimum total positive cells (stimulated + control across
-#'   donors) required to fit a Boolean pattern (default `5L`).
-#' @param tol,maxit EM stopping rule passed to the per-subset Beta-Binomial EM.
-#' @return A `cj_call_poly` list with:
-#'   - `scores`: one row per donor and group (`poly_FS`, `poly_PFS`,
-#'     `poly_p_response`, `poly_fdr`, `poly_response`, `mirror_pfs_z`,
-#'     `mirror_tau`, `mirror_response`, `control_source`).
-#'   - `subsets`: long per-donor, per-pattern table (`pattern`, `degree`, `ns`,
-#'     `nu`, `Ns`, `Nu`, `gamma`, `q_subset`, `q_global`, `signed_z`).
-#'   - `groups`: one row per group with fit counts and runtime.
-#'   - `excluded`: donors left out due to missing control samples.
+#' @param ... Advanced options: `mirror_fdr` (default `0.10`), `min_pos_cells`
+#'   (`5L`), `tol` (`1e-5`), `maxit` (`100L`).
+#' @return A `cj_call_poly` list with `scores`, `subsets`, `groups`, and `excluded`.
 #' @export
 #' @examples
-#' sim <- cj_simulate_counts(n_donors = 12, markers = c("IFNG", "TNF", "IL2"),
-#'                           visits = "v1", N = 2000, seed = 1)
+#' sim <- cj_simulate(n_donors = 12, markers = c("IFNG", "TNF", "IL2"),
+#'                    visits = "v1", N = 2000, seed = 1)
 #' pe <- cj_call_poly(sim$data)
 #' head(pe$scores)
-cj_call_poly <- function(x, visit = NULL, fdr = 0.01, mirror_fdr = 0.10,
-                         min_pos_cells = 5L, tol = 1e-5, maxit = 100L) {
+cj_call_poly <- function(x, visit = NULL, fdr = 0.01, ...) {
+  dots <- list(...)
+  mirror_fdr <- if (is.null(dots$mirror_fdr)) 0.10 else dots$mirror_fdr
+  min_pos_cells <- if (is.null(dots$min_pos_cells)) 5L else dots$min_pos_cells
+  tol <- if (is.null(dots$tol)) 1e-5 else dots$tol
+  maxit <- if (is.null(dots$maxit)) 100L else dots$maxit
   if (inherits(x, "cj_fit")) x <- x$data
   if (!inherits(x, "cj_data")) stop("x must be a cj_data or cj_fit", call. = FALSE)
   visits <- levels(x$samples$visit)

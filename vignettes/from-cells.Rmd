@@ -30,7 +30,7 @@ CD4 T cells). `samples` has one row per sample with `donor_id`, `visit` (a facto
 with explicit levels), `parent_population` and `condition`.
 
 ```{r data}
-sim <- cj_simulate_cells(n_donors = 10, cells_per_sample = 1500, seed = 1)
+sim <- cj_simulate(type = "cells", n_donors = 10, cells_per_sample = 1500, seed = 1)
 cells <- sim$cells
 markers <- c("IFNG", "TNF", "IL2")
 samples <- unique(cells[c("sample_id", "donor_id", "condition")])
@@ -46,7 +46,7 @@ Two readers build `cells` from cytometry files. `cj_read_fcs()` reads one FCS
 file per sample, applies the file's own spillover matrix and keeps the chosen
 markers, by channel name or exact channel description. The files must hold the
 parent population only, for example CD4 T cells exported from FlowJo.
-`cj_read_gatingset()` takes the events of one gated population of a
+`cytoJointR:::cj_read_gatingset()` takes the events of one gated population of a
 flowWorkspace `GatingSet`, for data gated in FlowJo (imported with CytoML) or
 with an openCyto template. Neither reader transforms; choose the transform in
 `cj_gate()`, and use `transform = "none"` for GatingSet data that are already
@@ -55,7 +55,7 @@ transformed.
 ```{r read, eval = FALSE}
 files <- list.files("exports/CD4", pattern = "\\.fcs$", full.names = TRUE)
 cells <- cj_read_fcs(files, c(IFNG = "IFNg BV421", TNF = "TNFa PE", IL2 = "IL2 APC"))
-cells <- cj_read_gatingset(gs, "CD4", c(IFNG = "IFNg BV421", TNF = "TNFa PE", IL2 = "IL2 APC"))
+cells <- cytoJointR:::cj_read_gatingset(gs, "CD4", c(IFNG = "IFNg BV421", TNF = "TNFa PE", IL2 = "IL2 APC"))
 ```
 
 The simulator calls the unstimulated sample `"unstim"`. The package wants
@@ -82,7 +82,7 @@ warns and uses the quantile). `thresholds = c(IFNG = 0.3, ...)` sets them by han
 Always look at the gate.
 
 ```{r gate-plot}
-cj_plot_gate(gate)
+plot(gate)
 ```
 
 Here the true gate is 0. The tail gate misclassifies
@@ -104,7 +104,7 @@ above the tail cut. Then it is more likely a positive population than a tail, an
 the tail cut stays. The reason is in `gate$auto`.
 
 ```{r gate-auto}
-sg <- cj_simulate_gate_cells(c("clean", "skewed"), c("IFNG", "IL21"), batches = 3,
+sg <- cytoJointR:::cj_simulate_gate_cells(c("clean", "skewed"), c("IFNG", "IL21"), batches = 3,
                              batch_shift = 1.5, samples_per_batch = 3,
                              cells_per_sample = 2000, seed = 2)
 g_auto <- cj_gate(sg$cells, c("IFNG", "IL21"), sg$samples, method = "auto",
@@ -113,7 +113,7 @@ g_auto$auto[c("marker", "tail_ratio", "excess", "choice", "reason")]
 ```
 
 `by = "batch"` finds one cut per batch (here a column of the sample table) and
-`cj_from_cells()` applies it. A batch with fewer than `min_batch_events` control
+`cj_data()` applies it. A batch with fewer than `min_batch_events` control
 events warns and takes the pooled cut. Three QC flags are printed and drawn on the
 gate plot:
 
@@ -123,14 +123,14 @@ gate plot:
 
 ```{r gate-qc}
 g_auto
-cj_plot_gate(g_auto)
+plot(g_auto)
 ```
 
 A flag is a prompt to look, not a verdict. A marker with real unstimulated
 expression (IL-10-like) is flagged `high_control_positive`, and no automatic cut
 is reliable there; set it by hand or gate on the stimulated-minus-control contrast.
 
-For raw fluorescence, `cofactor = "auto"` (or `cj_cofactor()`) sets the asinh
+For raw fluorescence, `cofactor = "auto"` (or `cytoJointR:::cj_cofactor()`) sets the asinh
 cofactor to 3 times the one-sided spread of the negative peak of the raw control
 events, per marker. The negative peak and the cut then sit in the near-linear zone
 of the transform. The rule is scale-free: rescaling a channel rescales its cofactor.
@@ -138,7 +138,7 @@ of the transform. The rule is scale-free: rescaling a channel rescales its cofac
 ```{r cofactor}
 raw <- sg$cells
 raw[c("IFNG", "IL21")] <- 400 * raw[c("IFNG", "IL21")]  # arbitrary raw units
-cj_cofactor(raw, c("IFNG", "IL21"), sg$samples, control = "unstim")
+cytoJointR:::cj_cofactor(raw, c("IFNG", "IL21"), sg$samples, control = "unstim")
 ```
 
 **Evidence.** The rule and its constants were fixed on simulated controls with a
@@ -174,26 +174,26 @@ combination was picked among eight scored candidates, so its kappa is optimistic
 
 ## Cells to `cj_data`
 
-`cj_from_cells()` applies the gate, tabulates exact patterns per sample and
+`cj_data()` applies the gate, tabulates exact patterns per sample and
 returns the same `cj_data` the count workflow uses, so `cj_describe()`,
 `cj_fit()` and `cj_scores()` work on it. It also keeps the per-pattern sums of
 `X - t` and `(X - t)^2` that the fluorescence scores need.
 
 ```{r data-object}
-x <- cj_from_cells(cells, samples = samples, gate = gate)
+x <- cj_data(cells, samples = samples, gate = gate)
 x
 dim(x$intensity$sx)  # sample x pattern x marker
 ```
 
 ## Fluorescence-aware scores
 
-`cj_scores_intensity()` returns one row per donor, stimulation, visit and
+`cj_scores(by = "intensity", )` returns one row per donor, stimulation, visit and
 marker. All scores are descriptive: plug-in estimates from the events, in
 transformed fluorescence units per parent cell. Donors without a control are
 listed and omitted.
 
 ```{r fluor}
-fs <- cj_scores_intensity(x, n_boot = 100, seed = 1)
+fs <- cj_scores(by = "intensity", x, n_boot = 100, seed = 1)
 head(fs[c("donor_id", "marker", "nicr", "nicr_lo", "nicr_hi", "poly_nicr", "iw_pfs")], 6)
 ```
 
@@ -216,7 +216,7 @@ with(fs, max(abs(nicr - nicr_freq - nicr_int - nicr_unmatched)))
   net burden of each marker in each subset instead of a response probability.
 
 ```{r fis}
-fs1 <- cj_scores_intensity(x, reference = "single")
+fs1 <- cj_scores(by = "intensity", x, reference = "single")
 table(fis_available = !is.na(fs1$fis))
 ```
 
@@ -283,11 +283,11 @@ cj_call_compass(x, missing_control = "donor", iterations = 200, replications = 2
 ```
 
 Existing `polyICSFlow::extractCellCounts()` tables can also be imported into a
-`cj_data` object with `cj_from_polyicsflow()`.
+`cj_data` object with `cytoJointR:::cj_from_polyicsflow()`.
 
 ## Magnitudes beside COMPASS calls
 
-COMPASS says who responds, not how large the response is. `cj_report_compass()`
+COMPASS says who responds, not how large the response is. `cj_report(type = "compass", )`
 puts the cytoJointR magnitude and a 90% interval beside each COMPASS call, one
 row per donor, stimulation and visit. The default magnitude is C0-EB, an
 empirical-Bayes pooled conjugate model: it needs no Stan and runs in seconds.
@@ -298,7 +298,7 @@ carries NICR and Poly-NICR with a cell bootstrap, per marker, in
 `attr(, "markers")`.
 
 ```{r report, eval = has_compass}
-rep <- cj_report_compass(cells, markers, samples, transform = "none", control = "unstim",
+rep <- cj_report(type = "compass", cells, markers, samples, transform = "none", control = "unstim",
                          gate_args = list(method = "quantile"), n_boot = 50,
                          compass_args = list(iterations = 200, replications = 2))
 rep
@@ -319,7 +319,7 @@ donor-visit only, and CPS from C0 or C0-EB should not be used (take it from
 `m1dm`).
 
 ```{r report-plot, eval = has_compass, fig.height = 3.5}
-cj_plot_report(rep)
+plot(rep)
 ```
 
 Position is the RMS with its interval; colour is the COMPASS response
@@ -327,13 +327,13 @@ probability; triangles are discordant rows.
 
 ## Everything at once
 
-`cj_quickstart()` chains gate, data, description, fluorescence scores,
+`cytoJointR:::cj_quickstart()` chains gate, data, description, fluorescence scores,
 `cj_call_poly()`, and (when installed) COMPASS. Add `fit = TRUE` (and `epsilon`)
 to also run `cj_fit()` (Stan-free `method = "eb"` by default, or
 `fit_args = list(method = "stan")` for CmdStan) and `cj_scores()`.
 
 ```{r quickstart}
-qs <- cj_quickstart(cells, markers, samples, transform = "none", control = "unstim",
+qs <- cytoJointR:::cj_quickstart(cells, markers, samples, transform = "none", control = "unstim",
                     run = character())
 names(qs)
 ```

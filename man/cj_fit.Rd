@@ -4,85 +4,28 @@
 \alias{cj_fit}
 \title{Fit the count model (empirical-Bayes, Stan HMC, or conjugate Dirichlet)}
 \usage{
-cj_fit(
-  x,
-  method = c("eb", "stan", "dirichlet"),
-  model = c("m1dm", "m1"),
-  chains = 4L,
-  iter_warmup = 1000L,
-  iter_sampling = 1000L,
-  seed = 1L,
-  priors = list(),
-  donor_visit = TRUE,
-  donor_effects = TRUE,
-  centered = FALSE,
-  draw_level = c("sample", "structured"),
-  n_draws = 4000L,
-  a0 = 0.5,
-  ...
-)
+cj_fit(x, method = c("eb", "stan", "dirichlet"), seed = 1L, ...)
 }
 \arguments{
-\item{x}{A \code{cj_data} object.}
+\item{x}{A \code{cj_data} object from \code{\link[=cj_data]{cj_data()}}.}
 
-\item{method}{Inference backend: \code{"eb"} (default, fast Stan-free empirical-Bayes
-Dirichlet model \code{c0eb}), \code{"stan"} (hierarchical HMC count model \code{m1dm} or
-\code{m1}; requires \code{cmdstanr}), or \code{"dirichlet"} (unpooled conjugate Dirichlet
+\item{method}{\code{"eb"} (default, fast Stan-free \code{c0eb}), \code{"stan"} (hierarchical
+HMC \code{m1dm}/\code{m1}; requires \code{cmdstanr}), or \code{"dirichlet"} (unpooled conjugate
 \code{c0}, Stan-free).}
 
-\item{model}{For \code{method = "stan"}: \code{"m1dm"} (Dirichlet-multinomial sample
-residual) or \code{"m1"} (exact multinomial).}
+\item{seed}{Random seed used by all backends (default \code{1L}).}
 
-\item{chains, iter_warmup, iter_sampling}{Passed to CmdStan (\code{method = "stan"}).}
-
-\item{seed}{Random seed used by all backends.}
-
-\item{priors}{Named list that overrides \code{\link[=cj_default_priors]{cj_default_priors()}} (\code{method = "stan"}).
-See \code{?cj_default_priors}.}
-
-\item{donor_visit}{Include the donor-by-visit deviation \code{u_iv} (\code{method = "stan"}).
-Ignored, with a message, when the data hold one visit.}
-
-\item{donor_effects}{Include donor effects \verb{(b_i, r_im)} (\code{method = "stan"});
-\code{FALSE} gives a fixed-effects-only model.}
-
-\item{centered}{For \code{method = "stan"}: sample donor effects \verb{(b, r)} and \code{u} on
-their natural scale instead of the noncentered default. Both give the same
-posterior. With many cells per sample (data-dominated donors) the noncentered
-form needs very small steps; in a J = 3, 24-donor, 10 000-cell benchmark the
-centered form with a dense metric (set automatically) took about a quarter of
-the time. But the centered form funnels when any donor variance is near zero:
-in the 2026-11-02 pilot, null and dependence-only truths (no donor variation
-in the induced effect) gave R-hat up to 1.4 and bulk ESS below 30, and fitting
-\code{donor_visit = TRUE} to data without donor-by-visit variation gave R-hat 1.23.
-\code{FALSE} (default) is the safe choice; use \code{TRUE} only as a speed option when
-donor variation is clearly present.}
-
-\item{draw_level}{For \code{method = "stan"}: \code{"sample"} (default) returns
-realised sample probabilities \code{p_s | y_s}; \code{"structured"} returns
-model-level \code{mu_s = softmax(eta_s)}.}
-
-\item{n_draws}{Number of posterior draws for \code{method = "eb"} or \code{"dirichlet"}
-(default \code{4000L}).}
-
-\item{a0}{Dirichlet concentration for \code{method = "eb"} or \code{"dirichlet"}
-(default \code{0.5}).}
-
-\item{...}{Extra arguments passed to the backend: for \code{method = "eb"},
-optional hyperparameters (\code{pool_patterns}, \code{sd_min}, \code{null_mass},
-\code{min_blocks}); for \code{method = "stan"}, passed to CmdStanModel's \verb{$sample()}
-method (for example \code{adapt_delta}; defaults: \code{refresh = 0},
-\code{parallel_chains = min(chains, 4)}, \code{metric = "dense_e"} if \code{centered} else
-\code{"diag_e"}, \code{sig_figs = 18}).}
+\item{...}{Advanced backend options: for \code{"eb"}/\code{"dirichlet"}, \code{n_draws}
+(\code{4000L}), \code{a0} (\code{0.5}), \code{pool_patterns}, \code{sd_min}, \code{null_mass},
+\code{min_blocks}; for \code{"stan"}, \code{model} (\code{"m1dm"} or \code{"m1"}), \code{draw_level}
+(\code{"sample"} or \code{"structured"}), \code{chains} (\code{4L}), \code{iter_warmup} (\code{1000L}),
+\code{iter_sampling} (\code{1000L}), \code{priors}, \code{donor_visit} (\code{TRUE}),
+\code{donor_effects} (\code{TRUE}), \code{centered} (\code{FALSE}), plus CmdStan \verb{$sample()}
+arguments (e.g. \code{adapt_delta = 0.95}).}
 }
 \value{
-For \code{method = "eb"} or \code{"dirichlet"}, a \code{cj_draws} object ready for
-\code{\link[=cj_scores]{cj_scores()}}, \code{\link[=cj_scores_markers]{cj_scores_markers()}}, \code{\link[=cj_scores_patterns]{cj_scores_patterns()}}, and
-\code{\link[=cj_visit_change]{cj_visit_change()}}. For \code{method = "stan"}, a \code{cj_fit} whose \verb{$draws$p}
-holds probabilities for every sample (\code{draw_kind = "in_sample_donor_conditional"}),
-\verb{$design} the design and parameter map, \verb{$diagnostics} R-hat, ESS,
-divergences, treedepth and E-BFMI, and \verb{$engine_fit} the \code{CmdStanMCMC}
-object (with \code{log_lik} per sample for LOO).
+A \code{cj_draws} (\code{method = "eb"} / \code{"dirichlet"}) or \code{cj_fit}
+(\code{method = "stan"}) object ready for \code{\link[=cj_scores]{cj_scores()}} and \code{\link[=cj_visit_change]{cj_visit_change()}}.
 }
 \description{
 Estimates per-sample posterior pattern probabilities on exact Boolean marker
@@ -131,14 +74,7 @@ For \code{method = "stan"}, two kinds of probability are available.
 one you chose. For \code{model = "m1"} they are identical.
 }
 \examples{
-sim <- cj_simulate_counts(n_donors = 8, seed = 1)
+sim <- cj_simulate(n_donors = 8, seed = 1)
 draws <- cj_fit(sim$data, n_draws = 200, seed = 1)
-eps <- c(RMS = 0.005, poly_absolute = 0.005, poly_marginal = 0.005, CPS = 0.02,
-         CCS = 0.005, breadth = 0.05, marker_magnitude = 0.005)
-head(cj_scores(draws, eps))
-\dontrun{
-fit <- cj_fit(sim$data, method = "stan", chains = 2,
-              iter_warmup = 300, iter_sampling = 300, seed = 1)
-summary(fit)
-}
+head(cj_scores(draws))
 }

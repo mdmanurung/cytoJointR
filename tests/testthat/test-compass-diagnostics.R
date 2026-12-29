@@ -113,7 +113,7 @@ test_that("cj_call_compass(n_runs, diagnostics) adds convergence columns and kee
   expect_equal(dd$diagnostics$seeds, 5:9)
   expect_equal(dd$scores$compass_gamma_rhat, cc$scores$compass_gamma_rhat)
   # cj_call_compass accepts cell input with diagnostics.
-  sim <- cj_simulate_cells(n_donors = 4, cells_per_sample = 300, seed = 1)
+  sim <- cytoJointR:::cj_simulate_cells(n_donors = 4, cells_per_sample = 300, seed = 1)
   samples <- unique(sim$cells[c("sample_id", "donor_id", "condition")])
   samples$visit <- factor("v1"); samples$parent_population <- "CD4"
   # COMPASS's own "could not infer the number of markers" warning (filtered subsets) is the only one muffled.

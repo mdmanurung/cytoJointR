@@ -30,14 +30,4 @@ credible interval; the point colour is the COMPASS response probability
 (the midpoint is the call threshold). Discordant rows (see
 \code{\link[=cj_report_compass]{cj_report_compass()}}) are drawn as triangles.
 }
-\examples{
-rep <- data.frame(contrast_id = paste0("d", 1:6), donor_id = paste0("d", 1:6),
-                  compass_response_degree1 = c(0.9, 0.8, 0.6, 0.4, 0.2, 0.05),
-                  rms = c(0.02, 0.015, 0.001, 0.004, 0.0002, 0),
-                  rms_lower = c(0.015, 0.01, -0.0005, 0.002, -0.0001, -0.0002),
-                  rms_upper = c(0.025, 0.02, 0.003, 0.006, 0.0006, 0.0002),
-                  discordant = c(FALSE, FALSE, TRUE, TRUE, FALSE, FALSE))
-attr(rep, "settings") <- list(response_threshold = 0.5, level = 0.9,
-                              magnitude_model = "c0")
-cj_plot_report(rep)
-}
+\keyword{internal}

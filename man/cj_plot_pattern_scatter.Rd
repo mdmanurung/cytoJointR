@@ -33,7 +33,4 @@ A ggplot2 object.
 For every marker pair, plots the cells' fluorescence coloured by their exact
 pattern. Patterns come from \code{thresholds} (above is positive).
 }
-\examples{
-cells <- data.frame(sample_id = "s", A = c(0, 2, 2, 0, 3), B = c(0, 0, 2, 3, 3))
-cj_plot_pattern_scatter(cells, c("A", "B"), c(A = 1, B = 1))
-}
+\keyword{internal}

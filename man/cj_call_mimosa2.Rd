@@ -6,49 +6,31 @@
 \usage{
 cj_call_mimosa2(
   x,
-  positive = "any",
   baseline_visit = NULL,
+  positive = "all",
   fdr = 0.01,
-  tol = 1e-05,
-  maxit = 100L,
   missing_control = c("drop", "marginal"),
-  min_pos_cells = 5L
+  ...
 )
 }
 \arguments{
 \item{x}{A \code{cj_data} (or a \code{cj_fit}, whose data is used).}
 
-\item{positive}{\code{"any"} (default; any marker positive), \code{"all"} (multi-subset
-polyfunctional mode fitting every non-null Boolean pattern and computing
-baseline-adjusted \code{mimosa2_FS} / \code{mimosa2_PFS}), or one marker name; see
-\emph{Details}.}
+\item{baseline_visit}{Baseline visit level (default: first level of \code{samples$visit}).}
 
-\item{baseline_visit}{The baseline visit. Defaults to the first level of
-\code{samples$visit}. Every other visit is a follow-up and gets its own fits.}
+\item{positive}{\code{"all"} (default; multi-subset polyfunctional mode computing
+baseline-adjusted \code{mimosa2_FS} / \code{mimosa2_PFS}), \code{"any"} (any marker
+positive), or one marker name.}
 
-\item{fdr}{Threshold for \code{mimosa2_response}, on \code{mimosa2_fdr}. 0.01 is the
-usual MIMOSA2 default.}
+\item{fdr}{Threshold for \code{mimosa2_response} on \code{mimosa2_fdr} (default \code{0.01}).}
 
-\item{tol, maxit}{EM stopping rule: stop when the log posterior changes by
-less than \code{tol} (relative), or after \code{maxit} iterations.}
+\item{missing_control}{\code{"drop"} (default) or \code{"marginal"}.}
 
-\item{missing_control}{\code{"drop"} (default) or \code{"marginal"}; see \emph{Details}.}
-
-\item{min_pos_cells}{For \code{positive = "all"}, minimum total positive cells
-across the four samples of all donors required to fit a Boolean pattern
-(default \code{5L}).}
+\item{...}{Advanced options: \code{tol} (\code{1e-5}), \code{maxit} (\code{100L}), \code{min_pos_cells} (\code{5L}).}
 }
 \value{
-A \code{cj_call_mimosa2} list with \code{fits} (named list of \code{cj_mimosa2_fit}
-objects, or per-pattern lists of \code{cj_mimosa2_fit} when \code{positive = "all"}),
-\code{scores} (one row per donor and fit: for single-subset modes, the four
-positive counts \code{ns1}, \code{nu1}, \code{ns0}, \code{nu0}, the four totals \code{Ns1}, \code{Nu1},
-\code{Ns0}, \code{Nu0}, \code{delta}, \code{mimosa2_p_response}, \code{mimosa2_fdr},
-\code{mimosa2_response}, \code{control_source}; for \code{positive = "all"}, \code{mimosa2_FS},
-\code{mimosa2_PFS}, \code{mimosa2_p_response}, \code{mimosa2_fdr}, \code{mimosa2_response},
-\code{control_source}), \code{groups} (one row per fit with its status), \code{excluded}
-(donors left out, with the reason), and (for \code{positive = "all"}) \code{subsets}
-(long per-donor, per-pattern posterior table).
+A \code{cj_call_mimosa2} list with \code{fits}, \code{scores}, \code{groups}, \code{excluded},
+and (when \code{positive = "all"}) \code{subsets}.
 }
 \description{
 A native implementation of the MIMOSA2 design (ADR 0004,
@@ -125,8 +107,8 @@ responder probabilities are not finite.
 }
 \examples{
 \donttest{
-sim <- cj_simulate_counts(n_donors = 20, markers = c("IFNG", "TNF"),
-                          visits = c("pre", "post"), stimulations = "CMV", seed = 1)
+sim <- cj_simulate(n_donors = 20, markers = c("IFNG", "TNF"),
+                   visits = c("pre", "post"), stimulations = "CMV", seed = 1)
 mm <- cj_call_mimosa2(sim$data)
 head(mm$scores)
 }
@@ -137,6 +119,4 @@ applications to vaccine studies. \emph{Biostatistics} 15(1):87-101.
 
 Newton MA et al. (2004). Detecting differential gene expression with a
 semiparametric hierarchical mixture method. \emph{Biostatistics} 5(2):155-176.
-
-Design and deviations: \code{docs/adr/0004-mimosa2-native.md} (ADR 0004).
 }

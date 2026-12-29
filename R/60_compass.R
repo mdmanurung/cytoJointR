@@ -192,54 +192,43 @@ compass_resolve_controls <- function(x, missing_control) {
 #' A flagged donor needs more `iterations` (or a closer look); an unflagged donor
 #' only shows that these runs agree.
 #'
-#' @param x A `cj_data`, a `cj_fit`, or a cell data frame (with `samples`).
-#' @param markers,samples,gate,transform,control Used only when `x` is a cell
-#'   data frame; see [cj_from_cells()].
-#' @param gate_args List of extra arguments for [cj_gate()] when `x` is a cell
-#'   data frame without a `gate`.
-#' @param category_filter COMPASS category filter; the default is COMPASS's own.
-#' @param verbose Show COMPASS's console output.
+#' @param x A `cj_data`, a `cj_fit`, or a cell data frame (with `samples` via `...`).
 #' @param missing_control What to do with a stimulated sample that has no control
-#'   sample at its visit: `"drop"`, `"donor"` or `"population"`. See *Missing
-#'   control samples*.
-#' @param n_runs Number of COMPASS fits per run group, with seeds `seed`,
-#'   `seed + 1`, ... (`seed` defaults to COMPASS's 100). The first fit is the
-#'   one reported in `fits` and in the score columns, so `n_runs = 1` is the old
-#'   behaviour. With `n_runs > 1` the extra fits feed the convergence columns
-#'   described in *Convergence diagnostics* and are then dropped.
-#' @param diagnostics `TRUE` is `n_runs = max(n_runs, 5)`. Five, because an odd number
-#'   of runs never ties on the call.
-#' @param rhat_max A donor is also `unstable_call` when its largest R-hat exceeds
-#'   this. `Inf` (default) never flags on R-hat; the usual limit is 1.05.
-#' @param ... Passed to `COMPASS::SimpleCOMPASS()`, e.g. `iterations`,
-#'   `replications`, `seed`. COMPASS's defaults apply when omitted.
-#' @return A `cj_compass` list with `fits` (named list of `COMPASSResult`),
-#'   `scores` (tidy table with `compass_FS`, `compass_PFS`,
-#'   `compass_response_degree1`, `compass_response_degree2`, `compass_max_gamma`,
-#'   `compass_call_max_gamma`, `control_source`,
-#'   `control_fallback`, `control_shift_check`, and with `n_runs > 1` the
-#'   convergence columns), `groups` (one
-#'   row per COMPASS run with its status), `filters` (what the category filter
-#'   removed per run), `excluded` (contrasts left out, with the reason) and
-#'   `diagnostics` (`NULL`, or with `n_runs > 1` a list: `n_runs`, `seeds`,
-#'   `summary`). A run group whose extra runs fail keeps its fit and scores, has
-#'   `NA` convergence columns, and says so in `groups$status`.
+#'   sample at its visit: `"drop"` (default), `"donor"`, or `"population"`.
+#' @param diagnostics Logical; `TRUE` runs 5 independent seeds and reports
+#'   convergence columns (`unstable_call`, `compass_call_unsupported`, R-hat/ESS).
+#' @param ... Advanced options (`category_filter`, `verbose`, `n_runs`,
+#'   `rhat_max`, `markers`, `samples`, `gate`, `transform`, `control`,
+#'   `gate_args`) and arguments forwarded to `COMPASS::SimpleCOMPASS()` (e.g.
+#'   `iterations`, `replications`, `seed`).
+#' @return A `cj_compass` list with `fits`, `scores`, `groups`, `filters`,
+#'   `excluded`, and `diagnostics`.
 #' @export
 #' @examplesIf requireNamespace("COMPASS", quietly = TRUE)
 #' \donttest{
-#' x <- cj_example()
-#' cc <- cj_call_compass(x, iterations = 200, replications = 2)
-#' cc$scores
+#' sim <- cj_simulate(n_donors = 6, seed = 1)
+#' cc <- cj_call_compass(sim$data, iterations = 200, replications = 2)
+#' head(cc$scores)
 #' }
-cj_call_compass <- function(x, category_filter = COMPASS_DEFAULT_FILTER, verbose = FALSE,
-                            missing_control = c("drop", "donor", "population"),
-                            n_runs = 1L, diagnostics = FALSE, rhat_max = Inf, ...,
-                            markers = NULL, samples = NULL, gate = NULL,
-                            transform = NULL, control = "control", gate_args = list()) {
+cj_call_compass <- function(x, missing_control = c("drop", "donor", "population"),
+                            diagnostics = FALSE, ...) {
   compass_require()
   missing_control <- match.arg(missing_control)
-  n_runs <- compass_n_runs(n_runs, diagnostics)
   dots <- list(...)
+  take <- function(nm, default) if (nm %in% names(dots)) dots[[nm]] else default
+  category_filter <- take("category_filter", COMPASS_DEFAULT_FILTER)
+  verbose <- take("verbose", FALSE)
+  n_runs <- compass_n_runs(take("n_runs", 1L), diagnostics)
+  rhat_max <- take("rhat_max", Inf)
+  markers <- take("markers", NULL)
+  samples <- take("samples", NULL)
+  gate <- take("gate", NULL)
+  transform <- take("transform", NULL)
+  control <- take("control", "control")
+  gate_args <- take("gate_args", list())
+  known <- c("category_filter", "verbose", "n_runs", "rhat_max",
+             "markers", "samples", "gate", "transform", "control", "gate_args")
+  dots <- dots[setdiff(names(dots), known)]
   seed0 <- if (is.null(dots[["seed"]])) 100L else dots[["seed"]] # COMPASS's default seed
   dots[["seed"]] <- NULL
   x <- do.call(as_cj_data, c(list(x, markers, samples, gate, transform, control), gate_args))
@@ -389,7 +378,7 @@ cj_call_compass <- function(x, category_filter = COMPASS_DEFAULT_FILTER, verbose
 #' @param group Name of a run in `names(x$fits)`; default the first.
 #' @param ... Passed to COMPASS's `plot()` method.
 #' @return What COMPASS's `plot()` returns, invisibly.
-#' @export
+#' @keywords internal
 cj_plot_compass <- function(x, group = names(x$fits)[1], ...) {
   compass_require()
   if (!group %in% names(x$fits))

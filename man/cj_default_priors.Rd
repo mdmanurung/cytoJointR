@@ -33,3 +33,4 @@ its maximum. The density at \code{inv_phi = 1e-5} (phi = 1e5, near-multinomial) 
 flat at the maximum, so the data decide that end. A scale of 0.01 pulls the
 prior median to phi = 150; 0.2 puts 32\% of the prior below phi = 5.
 }
+\keyword{internal}

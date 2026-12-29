@@ -13,8 +13,12 @@
 #' observed donors only, not a new donor. A draw where any contributing donor
 #' failed is counted as failed.
 #'
-#' @inheritParams cj_scores
+#' @param x A `cj_draws` or `cj_fit` from [cj_fit()].
 #' @param from,to Visit levels (strings). Change is `to` minus `from`.
+#' @param epsilon Optional named numeric vector of practical-equivalence
+#'   thresholds; defaults to `REPORT_EPSILON` when `NULL`.
+#' @param level Credible-interval probability (default `0.9`).
+#' @param ... Advanced options (e.g. `max_failure = 0.01`).
 #' @return A list with `donor` (one row per donor, stimulation, parent
 #'   population, score and marker, with a `reason` for unavailable rows) and
 #'   `population` (one row per stimulation, parent population, score and
@@ -22,13 +26,14 @@
 #'   `"observed-donor average, equal donor weights"`).
 #' @export
 #' @examples
-#' sim <- cj_simulate_counts(n_donors = 4, visits = c("v1", "v2"), seed = 1)
+#' sim <- cj_simulate(n_donors = 4, visits = c("v1", "v2"), seed = 1)
 #' d <- cj_fit(sim$data, method = "dirichlet", n_draws = 50, seed = 1)
-#' eps <- c(RMS = 0.005, poly_absolute = 0.005, poly_marginal = 0.005, CPS = 0.02,
-#'          CCS = 0.005, breadth = 0.05, marker_magnitude = 0.005)
-#' vc <- cj_visit_change(d, eps, from = "v1", to = "v2")
+#' vc <- cj_visit_change(d, from = "v1", to = "v2")
 #' head(vc$population)
-cj_visit_change <- function(x, epsilon, from, to, level = 0.9, max_failure = 0.01) {
+cj_visit_change <- function(x, from, to, epsilon = NULL, level = 0.9, ...) {
+  dots <- list(...)
+  max_failure <- if (is.null(dots$max_failure)) 0.01 else dots$max_failure
+  if (is.null(epsilon)) epsilon <- REPORT_EPSILON
   d <- as_draws(x)
   check_epsilon(epsilon, c(GLOBAL_SCORES, "marker_magnitude"))
   lv <- levels(d$contrasts$visit)

@@ -26,7 +26,7 @@ range) that prints.
 Print and summarise a \code{cj_data} object
 }
 \examples{
-x <- cj_example()
+x <- cj_simulate(n_donors = 4, seed = 1)$data
 x
 summary(x)
 }

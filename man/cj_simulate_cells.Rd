@@ -36,3 +36,4 @@ A list with \code{cells} (event-level data frame), \code{truth}, and \code{bits}
 Lightweight simulator of paired cell-level fluorescence data with known
 multinomial pattern probabilities and threshold-compatible fluorescence.
 }
+\keyword{internal}

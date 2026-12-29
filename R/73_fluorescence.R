@@ -163,16 +163,7 @@ boot_stats <- function(rows, code, Xt, K) {
 #'   `donor_id`, `visit`, `parent_population`, `stimulation`, `marker`, `n_stim`,
 #'   `n_ctrl`, the columns above, and the interval columns. `attr(, "excluded")`
 #'   lists omitted contrasts.
-#' @export
-#' @examples
-#' sim <- cj_simulate_cells(n_donors = 6, cells_per_sample = 300, seed = 1)
-#' samples <- unique(sim$cells[c("sample_id", "donor_id", "condition")])
-#' samples$visit <- factor("v1")
-#' samples$parent_population <- "CD4"
-#' x <- cj_from_cells(sim$cells, c("IFNG", "TNF", "IL2"), samples, transform = "none",
-#'                    control = "unstim", method = "quantile")
-#' fs <- cj_scores_intensity(x, n_boot = 20, seed = 1)
-#' head(fs[c("donor_id", "marker", "nicr", "poly_nicr", "nicr_lo", "nicr_hi")])
+#' @keywords internal
 cj_scores_intensity <- function(x, n_boot = 0L, level = 0.9, seed = NULL,
                                 reference = "pooled", fis_min_n = 1L) {
   if (!inherits(x, "cj_data") || is.null(x$intensity))

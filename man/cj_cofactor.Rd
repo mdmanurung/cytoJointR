@@ -30,8 +30,4 @@ The rule needs a negative peak near zero on the raw scale (compensated
 linear values). It is a starting point, not a verdict: check the gate plot.
 Pass \code{cofactor = "auto"} to \code{\link[=cj_gate]{cj_gate()}} to use it there.
 }
-\examples{
-sim <- cj_simulate_cells(n_donors = 6, cells_per_sample = 400, seed = 1)
-samples <- unique(sim$cells[c("sample_id", "donor_id", "condition")])
-cj_cofactor(sim$cells, c("IFNG", "TNF"), samples, control = "unstim")
-}
+\keyword{internal}

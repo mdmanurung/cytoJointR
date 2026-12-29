@@ -159,19 +159,7 @@ report_global <- function(sc, which) {
 #'   (one row per contrast and marker: `marker_magnitude` with interval, and,
 #'   from cells, `nicr`, `poly_nicr` and their `_lo`/`_hi` bootstrap bounds),
 #'   `settings`, and `compass` (the [cj_call_compass()] table).
-#' @export
-#' @examplesIf requireNamespace("COMPASS", quietly = TRUE)
-#' \donttest{
-#' sim <- cj_simulate_cells(n_donors = 6, cells_per_sample = 400, seed = 1)
-#' samples <- unique(sim$cells[c("sample_id", "donor_id", "condition")])
-#' samples$visit <- factor("v1")
-#' samples$parent_population <- "CD4"
-#' rep <- cj_report_compass(sim$cells, c("IFNG", "TNF", "IL2"), samples,
-#'                          transform = "none", control = "unstim",
-#'                          gate_args = list(method = "quantile"), n_boot = 20,
-#'                          compass_args = list(iterations = 200, replications = 2))
-#' rep[c("donor_id", "compass_response_degree1", "rms", "rms_lower", "rms_upper", "concordance")]
-#' }
+#' @keywords internal
 cj_report_compass <- function(x, markers = NULL, samples = NULL, gate = NULL, transform = NULL,
                               control = "control", magnitude_model = c("c0eb", "c0", "m1dm"),
                               missing_control = c("drop", "donor", "population"),
@@ -293,17 +281,7 @@ print.cj_compass_report <- function(x, ...) {
 #' @param max_rows Show at most this many contrasts (the largest magnitudes
 #'   first); `NULL` shows all.
 #' @return A ggplot object.
-#' @export
-#' @examples
-#' rep <- data.frame(contrast_id = paste0("d", 1:6), donor_id = paste0("d", 1:6),
-#'                   compass_response_degree1 = c(0.9, 0.8, 0.6, 0.4, 0.2, 0.05),
-#'                   rms = c(0.02, 0.015, 0.001, 0.004, 0.0002, 0),
-#'                   rms_lower = c(0.015, 0.01, -0.0005, 0.002, -0.0001, -0.0002),
-#'                   rms_upper = c(0.025, 0.02, 0.003, 0.006, 0.0006, 0.0002),
-#'                   discordant = c(FALSE, FALSE, TRUE, TRUE, FALSE, FALSE))
-#' attr(rep, "settings") <- list(response_threshold = 0.5, level = 0.9,
-#'                               magnitude_model = "c0")
-#' cj_plot_report(rep)
+#' @keywords internal
 cj_plot_report <- function(report, score = c("rms", "cps"), order = c("magnitude", "table"),
                            max_rows = NULL) {
   score <- match.arg(score)

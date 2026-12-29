@@ -21,7 +21,4 @@ Posterior mean contribution of each exact pattern with its credible
 interval, one panel per contrast. Bars go left for negative and right for
 positive contributions. Intervals do not add up to the global interval.
 }
-\examples{
-pt <- cj_scores_patterns(cj_fit(cj_example(), method = "dirichlet", n_draws = 50, seed = 1), "RMS", c(RMS = 0.005))
-cj_plot_contributions(pt, contrast = "D1_v1_CD4_CMV")
-}
+\keyword{internal}

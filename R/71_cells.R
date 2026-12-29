@@ -43,15 +43,7 @@
 #' @param keep_events Keep the events for the bootstrap.
 #' @param ... Passed to [cj_gate()] when `gate` is `NULL`.
 #' @return A `cj_data` object with the extra fields above.
-#' @export
-#' @examples
-#' sim <- cj_simulate_cells(n_donors = 6, cells_per_sample = 300, seed = 1)
-#' samples <- unique(sim$cells[c("sample_id", "donor_id", "condition")])
-#' samples$visit <- factor("v1")
-#' samples$parent_population <- "CD4"
-#' x <- cj_from_cells(sim$cells, c("IFNG", "TNF", "IL2"), samples,
-#'                    transform = "none", control = "unstim", method = "quantile")
-#' x
+#' @keywords internal
 cj_from_cells <- function(cells, markers = NULL, samples, gate = NULL, transform = NULL,
                           control = "control", thresholds = NULL, keep_events = TRUE, ...) {
   stopifnot(is.data.frame(cells), is.data.frame(samples), "sample_id" %in% names(cells))

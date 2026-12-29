@@ -6,33 +6,19 @@
 \alias{cytoJointR-package}
 \title{cytoJointR: donor-paired joint inference for polyfunctional cytokine assays}
 \description{
-Donor-paired Bayesian (\code{method = "stan"}) and Stan-free empirical-Bayes
-(\code{method = "eb"}, default) inference on exact Boolean marker patterns in
-intracellular cytokine staining (ICS) flow cytometry assays, paired with
-fast subset-level polyfunctionality calling (\code{cj_call_poly()}), \code{COMPASS}
-concordance (\code{cj_call_compass()}, \code{cj_report_compass()}), and native MIT
-\code{MIMOSA2} / MIMOSA-like models (\code{cj_call_mimosa2()}, \code{cj_call_mimosa()},
-\code{cj_report_baseline()}).
+Minimalist 12-function API for donor-paired intracellular cytokine staining
+(ICS) analysis:
 }
-\section{API families}{
-
-\itemize{
-\item \strong{Ingest & build:} \code{cj_read_fcs()}, \code{cj_read_gatingset()},
-\code{cj_from_counts()}, \code{cj_from_cells()}, \code{cj_from_gatingset()},
-\code{cj_from_polyicsflow()}, \code{cj_subset()}.
-\item \strong{Gate:} \code{cj_gate()}, \code{cj_cofactor()}.
-\item \strong{Fit:} \code{cj_fit(method = "eb" | "stan" | "dirichlet")},
-\code{cj_default_priors()}, \code{cj_prior_predict()}.
-\item \strong{Call:} \code{cj_call_poly()}, \code{cj_call_mimosa()}, \code{cj_call_mimosa2()},
-\code{cj_call_compass()}.
-\item \strong{Score:} \code{cj_scores()}, \code{cj_scores_markers()}, \code{cj_scores_patterns()},
-\code{cj_scores_intensity()}, \code{cj_score_draws()}, \code{cj_visit_change()},
-\code{cj_describe()}.
-\item \strong{Report & plot:} \code{cj_report_compass()}, \code{cj_report_baseline()},
-\code{cj_quickstart()}, \verb{cj_plot_*()}.
+\details{
+\enumerate{
+\item \strong{Ingest & build:} \code{\link[=cj_read_fcs]{cj_read_fcs()}}, \code{\link[=cj_data]{cj_data()}}, \code{\link[=cj_gate]{cj_gate()}}, \code{\link[=cj_describe]{cj_describe()}}
+\item \strong{Fit & score:} \code{\link[=cj_fit]{cj_fit()}}, \code{\link[=cj_scores]{cj_scores()}}, \code{\link[=cj_visit_change]{cj_visit_change()}}
+\item \strong{Call responders:} \code{\link[=cj_call_poly]{cj_call_poly()}}, \code{\link[=cj_call_mimosa2]{cj_call_mimosa2()}}, \code{\link[=cj_call_compass]{cj_call_compass()}}
+\item \strong{Report & simulate:} \code{\link[=cj_report]{cj_report()}}, \code{\link[=cj_simulate]{cj_simulate()}}
+\item \strong{Visualize:} standard S3 \code{plot()} on \code{cj_gate}, \code{cj_data}, \code{cj_scores},
+\code{cj_compass}, and \code{cj_compass_report}.
 }
 }
-
 \seealso{
 Useful links:
 \itemize{

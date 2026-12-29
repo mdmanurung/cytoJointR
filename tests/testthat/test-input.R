@@ -5,7 +5,7 @@ mk <- function() {
                         parent_population = "CD4", condition = c("control", "X", "Y"))
   list(counts = s, samples = samples)
 }
-build <- function(x, ...) cj_from_counts(x$counts, x$samples, c("A", "B"))
+build <- function(x, ...) cytoJointR:::cj_from_counts(x$counts, x$samples, c("A", "B"))
 
 test_that("one control serves two stimulations and is stored once", {
   x <- build(mk())
@@ -61,9 +61,9 @@ test_that("events, polyICSFlow and the pattern tabulator agree with counts", {
   expect_equal(unname(x$counts["c", ]), c(1L, 1L, 1L, 1L))
   expect_equal(unname(x$counts["s", ]), c(1L, 1L, 0L, 2L))
   p <- data.frame(MarkerComb = factor(c("A-B-", "A+B+")), n = c(3L, 1L))
-  y <- cj_from_polyicsflow(p, samples[1, ], c("A", "B"))
+  y <- cytoJointR:::cj_from_polyicsflow(p, samples[1, ], c("A", "B"))
   expect_equal(unname(y$counts[1, ]), c(3L, 0L, 0L, 1L))
-  expect_error(cj_from_polyicsflow(transform(p, MarkerComb = "B+A+"), samples[1, ], c("A", "B")),
+  expect_error(cytoJointR:::cj_from_polyicsflow(transform(p, MarkerComb = "B+A+"), samples[1, ], c("A", "B")),
                "MarkerComb")
   # Parent events 2..5; marker A positive at events 2,3; B at 3,4.
   expect_equal(cytoJointR:::tabulate_patterns(c(FALSE, TRUE, TRUE, TRUE, TRUE),
@@ -89,7 +89,7 @@ test_that("cj_from_gatingset runs on a real GatingSet", {
   flowWorkspace::recompute(gs)
   samples <- data.frame(sample_id = c("c", "s"), donor_id = "D1", visit = factor("v1"),
                         parent_population = "root", condition = c("control", "X"))
-  x <- cj_from_gatingset(gs, "root", c(A = "Apos", B = "Bpos"), samples)
+  x <- cytoJointR:::cj_from_gatingset(gs, "root", c(A = "Apos", B = "Bpos"), samples)
   expect_equal(unname(rowSums(x$counts)), c(200, 200))
 })
 
@@ -100,7 +100,7 @@ test_that("zero-event control is treated as missing (Blocker 1 / D2) and named i
   samples <- data.frame(sample_id = c("D1_ctrl", "D1_cmv"), donor_id = "D1",
                         visit = factor("v1"), parent_population = "CD4",
                         condition = c("control", "CMV"))
-  x <- cj_from_counts(counts, samples, c("IFNG", "TNF"))
+  x <- cytoJointR:::cj_from_counts(counts, samples, c("IFNG", "TNF"))
   expect_true(is.na(x$contrasts$control_sample_id))
   expect_identical(x$provenance$n_zero_control, 1L)
   sm <- summary(x)
@@ -115,7 +115,7 @@ test_that("missing all-negative row without N warns (D5), and control= remaps or
                         visit = factor("v1"), parent_population = "CD4",
                         condition = c("DMSO", "CMV"))
   expect_warning(
-    x <- cj_from_counts(counts, samples, "IFNG", control = "DMSO"),
+    x <- cytoJointR:::cj_from_counts(counts, samples, "IFNG", control = "DMSO"),
     "missing all-negative pattern"
   )
   expect_identical(x$contrasts$control_sample_id, "D1_u")
@@ -125,5 +125,5 @@ test_that("missing all-negative row without N warns (D5), and control= remaps or
   samples2 <- data.frame(sample_id = c("D1_s1", "D1_s2"), donor_id = "D1",
                          visit = factor("v1"), parent_population = "CD4",
                          condition = c("CMV", "SEB"))
-  expect_warning(cj_from_counts(counts2, samples2, "IFNG"), "no sample has condition")
+  expect_warning(cytoJointR:::cj_from_counts(counts2, samples2, "IFNG"), "no sample has condition")
 })

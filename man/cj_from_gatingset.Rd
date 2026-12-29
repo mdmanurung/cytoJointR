@@ -26,9 +26,4 @@ Counts, per sample, the parent-population events that are positive in each
 marker's gate, and tabulates the exact patterns. Requires the flowWorkspace
 package.
 }
-\examples{
-\dontrun{
-cj_from_gatingset(gs, "/live/CD4", c(IFNG = "/live/CD4/IFNG+", TNF = "/live/CD4/TNF+"),
-                  samples)
-}
-}
+\keyword{internal}

@@ -12,6 +12,4 @@ A \code{cj_data} object.
 \description{
 Two donors, one visit, markers IFNG and TNF, one stimulation (CMV), each with a control sample.
 }
-\examples{
-cj_example()
-}
+\keyword{internal}

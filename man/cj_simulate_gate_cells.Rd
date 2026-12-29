@@ -70,7 +70,4 @@ positives (\code{N(3.5, 1.2)}), as for markers with real unstimulated expression
 Strong positives are \code{N(pos_mu, 3)}. In \code{"wide_background"} the weak positives
 also exist in every stimulated sample.
 }
-\examples{
-s <- cj_simulate_gate_cells(c("clean", "skewed"), c("A", "B"), seed = 1)
-table(s$cells$condition)
-}
+\keyword{internal}

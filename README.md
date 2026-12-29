@@ -38,61 +38,51 @@ Exports are organized into six verb families:
 
 ```r
 library(cytoJointR)
-sim <- cj_simulate_counts(n_donors = 12, markers = c("IFNG", "TNF", "IL2"),
-                          visits = c("v1", "v2"), N = 1500, donor_visit = TRUE, seed = 2)
-summary(sim$data)
-cj_plot_degree_bars(sim$data, "at_least")
 
-# Fast Stan-free empirical-Bayes fit (default method = "eb") and polyfunctional calling
-draws <- cj_fit(sim$data, seed = 1)
-# Or hierarchical Stan HMC:
-# fit <- cj_fit(sim$data, method = "stan", centered = TRUE, adapt_delta = 0.95, seed = 1)
-eps <- c(RMS = 0.005, poly_absolute = 0.005, poly_marginal = 0.005, CPS = 0.02,
-         CCS = 0.005, breadth = 0.05, marker_magnitude = 0.005)
-sc <- cj_scores(draws, eps)
-cj_plot_forest(sc, score = c("RMS", "CPS"))
-
-pe <- cj_call_poly(sim$data)                      # fast pure-MIT EB poly_FS / poly_PFS + mirror call
-mm <- cj_call_mimosa2(sim$data, positive = "all") # baseline-adjusted multi-subset mimosa2_FS / PFS
+# From counts to signed scores, visit change, and fast polyfunctionality calling:
+sim <- cj_simulate(n_donors = 12, markers = c("IFNG", "TNF", "IL2"),
+                   visits = c("v1", "v2"), N = 1500, seed = 2)
+plot(sim$data)                                        # degree bars
+pe  <- cj_call_poly(sim$data)                         # fast MIT EB poly_FS/PFS + mirror call
+mm  <- cj_call_mimosa2(sim$data)                      # baseline-adjusted multi-subset MIMOSA2
+fit <- cj_fit(sim$data, seed = 1)                     # Stan-free EB default (or method = "stan")
+sc  <- cj_scores(fit)                                 # signed RMS, CPS, breadth (90% CI)
+plot(sc, score = c("RMS", "CPS"))                     # forest plot
+vc  <- cj_visit_change(fit, from = "v1", to = "v2")   # longitudinal visit change
 ```
 
-From a cell data frame (one row per event) to scores:
+From a cell data frame (one row per event) to fluorescence & joint reports:
 
 ```r
-sim <- cj_simulate_cells(n_donors = 4, cells_per_sample = 500, seed = 1)
+sim <- cj_simulate(n_donors = 4, type = "cells", cells_per_sample = 500, seed = 1)
 cells <- sim$cells
 samples <- unique(cells[c("sample_id", "donor_id", "condition")])
-samples$visit <- factor("v1")
-samples$parent_population <- "CD4"
-gate <- cj_gate(cells, c("IFNG", "TNF", "IL2"), samples, transform = "asinh", cofactor = 150,
-                control = "unstim")             # one pooled threshold per marker
-cj_plot_gate(gate)                              # check every panel
-x  <- cj_from_cells(cells, samples = samples, gate = gate)
-fs <- cj_scores_intensity(x, n_boot = 200, seed = 1)  # NICR, Poly-NICR, FIS, iw_fs/iw_pfs
-pe <- cj_call_poly(x)                                  # pure-MIT EB poly_FS/PFS + mirror call
-cp <- cj_call_compass(x)                               # needs COMPASS
-rp <- cj_report_compass(x)                             # COMPASS call + RMS with 90% interval, concordance
-cj_plot_report(rp)
+samples$visit <- factor("v1"); samples$parent_population <- "CD4"
+
+gate <- cj_gate(cells, c("IFNG", "TNF", "IL2"), samples, transform = "asinh",
+                cofactor = 150, control = "unstim")
+plot(gate)                                            # inspect gate panels
+x  <- cj_data(cells, samples, gate = gate)            # counts + intensity sums
+fs <- cj_scores(x, by = "intensity", n_boot = 200)    # NICR, Poly-NICR, FIS
+rp <- cj_report(x, type = "compass")                  # COMPASS + RMS concordance
+plot(rp)
 ```
 
 For raw fluorescence with batch shifts, `cofactor = "auto"` and `by = "<batch column>"`
 set the asinh cofactor from the negative-peak width and give one cut per batch;
-`print(gate)` and `cj_plot_gate(gate)` show three QC flags per marker.
+`print(gate)` and `plot(gate)` show three QC flags per marker.
 
-`cj_quickstart()` runs these in one call. `vignette("from-cells")` has the details.
+`vignette("from-cells")`, `vignette("cytoJointR")`, `vignette("comparison")`, and
+`vignette("glossary")` cover the full workflow.
 
-`vignette("cytoJointR")` walks through the full workflow.
-`vignette("comparison")` maps COMPASS and polyICSFlow features to this package.
+## Public API (12 exports + S3 `plot()`)
 
-## Stability contract (v1.0.0)
-
-| Surface | Status | Notes |
+| Surface | Exports | Status |
 |---|---|---|
-| Input, gating, descriptive (`cj_read_*`, `cj_from_*`, `cj_gate`, `cj_cofactor`, `cj_describe`) | **Stable** | `N = 0` controls treated as missing |
-| Signed count scores (`cj_fit(method = "eb" \| "stan" \| "dirichlet")`, `cj_scores*`, `cj_visit_change`) | **Stable** | Stan-free `eb` (`c0eb`) default; `m1dm` SBC-checked |
-| Fluorescence scores (`cj_scores_intensity`: `NICR`, `Poly-NICR`, `FIS`) | **Stable** | Plug-in + cell bootstrap (default 90% interval) |
-| Polyfunctional & positivity callers (`cj_call_poly`, `cj_call_mimosa2`, `cj_call_compass`, `cj_report_*`) | **Stable** | `cj_call_mimosa2(positive = "any" \| "all" \| <marker>)`; `"borrow"` withheld (ADR 0005) |
-| `CCS`, `iw_fs`/`iw_pfs`, `cj_call_compass(missing_control = "donor" \| "population")`, `cj_call_mimosa()` | **Experimental** | May change in 1.x; `CCS` uncalibrated under donor heterogeneity |
+| **Ingest & gate** | `cj_read_fcs()`, `cj_data()`, `cj_gate()`, `cj_describe()` | **Stable** |
+| **Fit & score** | `cj_fit()`, `cj_scores()`, `cj_visit_change()` | **Stable** (`CCS` experimental) |
+| **Call responders** | `cj_call_poly()`, `cj_call_mimosa2()`, `cj_call_compass()` | **Stable** (`donor`/`population` experimental) |
+| **Report, sim & plot** | `cj_report()`, `cj_simulate()`, S3 `plot()` | **Stable** |
 
 **Limitation:** the default Stan model, `m1dm`, covers `RMS` well, including when donors
 vary in marker-specific ways (2026-11-02 benchmark) and passed 100-replicate SBC (`J = 2`,

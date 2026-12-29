@@ -25,9 +25,4 @@ no separator, e.g. \code{"IFNg+TNF-"}) and the cell count \code{n}. Other column
 for several samples add a \code{sample_id} column (for example by row-binding the
 per-sample tables).
 }
-\examples{
-x <- data.frame(MarkerComb = c("IFNg-TNF-", "IFNg+TNF-", "IFNg+TNF+"), n = c(90L, 6L, 4L))
-samples <- data.frame(sample_id = "s1", donor_id = "D1", visit = factor("v1"),
-                      parent_population = "CD4", condition = "control", N = 100)
-cj_from_polyicsflow(x, samples, c("IFNg", "TNF"))
-}
+\keyword{internal}

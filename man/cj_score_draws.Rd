@@ -51,7 +51,4 @@ passes is still not calibrated under every donor heterogeneity. The defaults,
 \verb{scripts/55_calibrate-ccs-gate.R} in the reproducibility repository.
 }
 
-\examples{
-d <- cj_fit(cj_example(), method = "dirichlet", n_draws = 20, seed = 1)
-head(cj_score_draws(d))
-}
+\keyword{internal}

@@ -1,13 +1,13 @@
 # Rung 4: categorical visits, visit-by-stimulation effects, donor-by-visit deviation u_iv, J = 3.
 
 r4_sim <- function() {
-  cj_simulate_counts(n_donors = 12, markers = c("IFNG", "TNF", "IL2"), stimulations = "CMV",
+  cytoJointR:::cj_simulate_counts(n_donors = 12, markers = c("IFNG", "TNF", "IL2"), stimulations = "CMV",
                      visits = c("v1", "v2"), N = 1500, donor_visit = TRUE, seed = 41)
 }
 
 test_that("the R and Stan log-likelihoods agree with visits and u_iv", {
   skip_if_no_stan()
-  sim <- cj_simulate_counts(n_donors = 4, markers = c("IFNG", "TNF", "IL2"),
+  sim <- cytoJointR:::cj_simulate_counts(n_donors = 4, markers = c("IFNG", "TNF", "IL2"),
                             stimulations = c("CMV", "SEB"), visits = c("v1", "v2"),
                             N = 3000, donor_visit = TRUE, seed = 42)
   ll <- loglik_r_vs_stan(sim)

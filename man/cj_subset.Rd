@@ -20,7 +20,4 @@ The hierarchical Stan model fits one parent population at a time
 \code{cj_subset()} keeps the samples, counts and contrasts of one population and
 re-runs the \code{cj_data} validators.
 }
-\examples{
-sim <- cj_simulate_counts(n_donors = 3, seed = 1)
-cj_subset(sim$data, "CD4")$samples$parent_population |> unique()
-}
+\keyword{internal}

@@ -4,7 +4,7 @@
 \alias{cj_read_fcs}
 \title{Read pre-gated FCS files into a cells table}
 \usage{
-cj_read_fcs(files, markers, sample_id = NULL, compensate = TRUE)
+cj_read_fcs(files, markers, ...)
 }
 \arguments{
 \item{files}{Paths of the FCS files, one per sample.}
@@ -13,18 +13,12 @@ cj_read_fcs(files, markers, sample_id = NULL, compensate = TRUE)
 exact channel descriptions (\verb{$PnS}, e.g. \code{"IFNG BV421"}). Names, when given,
 become the output columns (e.g. \code{c(IFNG = "IFNG BV421")}).}
 
-\item{sample_id}{Sample identifiers, one per file. Defaults to the file name
-without \code{.fcs}.}
-
-\item{compensate}{Apply the spillover matrix stored in each file (keyword
-\code{SPILL}, \verb{$SPILLOVER} or \code{SPILLOVER}, the first one present). A file
-without one is an error; pass \code{FALSE} for files that are already
-compensated.}
+\item{...}{Optional overrides: \code{sample_id} (unique IDs, default file basenames
+without \code{.fcs}) and \code{compensate} (logical, default \code{TRUE}).}
 }
 \value{
 A data frame with \code{sample_id} and one numeric column per marker,
-with attribute \code{compensation}: one row per file with the keyword used
-(\code{NA} when \code{compensate = FALSE}).
+with attribute \code{compensation}.
 }
 \description{
 Reads one FCS file per sample with \code{flowCore::read.FCS()}, applies the
@@ -47,6 +41,5 @@ f <- system.file("extdata", c("CytoTrol_CytoTrol_1.fcs", "CytoTrol_CytoTrol_2.fc
                  package = "flowWorkspaceData")
 cells <- cj_read_fcs(f, c(CD38 = "CD38 APC", HLADR = "HLA-DR V500"))
 head(cells)
-attr(cells, "compensation")
 \dontshow{\}) # examplesIf}
 }

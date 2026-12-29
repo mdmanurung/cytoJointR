@@ -23,22 +23,22 @@ Chunks that need CmdStan run only when it is installed
 
 ## Data
 
-`cj_simulate_counts()` draws exact pattern counts from the model the fit
+`cj_simulate()` draws exact pattern counts from the model the fit
 assumes, so the truth is known. Here: 12 donors, three markers, one
 stimulation (CMV), two visits, and 20% of the donor-visits have no control
 sample.
 
 ```{r sim}
-sim <- cj_simulate_counts(n_donors = 12, markers = c("IFNG", "TNF", "IL2"),
+sim <- cj_simulate(n_donors = 12, markers = c("IFNG", "TNF", "IL2"),
                           stimulations = "CMV", visits = c("v1", "v2"), N = 1500,
                           missing_control = 0.2, donor_visit = TRUE, seed = 2)
 sim$data$provenance$generator
 ```
 
 The simulator returns a `cj_data`. With your own data, build one with
-`cj_from_counts()`. It takes a long table of raw integer counts (one row per
+`cj_data()`. It takes a long table of raw integer counts (one row per
 sample and pattern) and a sample table, and it checks both.
-`cj_from_cells()`, `cj_from_polyicsflow()` and `cj_from_gatingset()` end in
+`cj_data()`, `cytoJointR:::cj_from_polyicsflow()` and `cj_data()` end in
 the same constructor. A two-marker example:
 
 ```{r from-counts-small}
@@ -49,7 +49,7 @@ tab <- data.frame(
 smp <- data.frame(sample_id = c("D1_ctrl", "D1_cmv"), donor_id = "D1",
                   visit = factor("v1"), parent_population = "CD4",
                   condition = c("control", "CMV"))
-cj_from_counts(tab, smp, c("IFNG", "TNF"))
+cj_data(tab, smp, c("IFNG", "TNF"))
 ```
 
 `summary()` shows donors, visits, stimulations and the contrasts that have no
@@ -82,15 +82,15 @@ table(display_only = dsc$patterns$display_only)
 The plots use the signed values.
 
 ```{r describe-plots}
-cj_plot_pattern_heatmap(x, contrast = "D01_v1_CD4_CMV")
-cj_plot_degree_bars(x, "at_least")
+plot(type = "heatmap", x, contrast = "D01_v1_CD4_CMV")
+plot(x, "at_least")
 ```
 
 The pairwise scatters work from events, not counts.
 
 ```{r scatter, message = FALSE}
-ev <- cj_simulate_cells(n_donors = 4, cells_per_sample = 400, seed = 1)$cells
-cj_plot_pattern_scatter(ev, c("IFNG", "TNF", "IL2"),
+ev <- cj_simulate(type = "cells", n_donors = 4, cells_per_sample = 400, seed = 1)$cells
+cytoJointR:::cj_plot_pattern_scatter(ev, c("IFNG", "TNF", "IL2"),
                         c(IFNG = 0, TNF = 0, IL2 = 0), max_cells = 2000)
 ```
 
@@ -196,12 +196,12 @@ A draw where the counterfactual solver fails is kept and counted in
 
 ## Patterns
 
-`cj_scores_patterns()` splits RMS, CPS or CCS into exact-pattern contributions. They
+`cj_scores(by = "pattern", )` splits RMS, CPS or CCS into exact-pattern contributions. They
 add up to the global score in every draw. Posterior means add up; interval
 bounds do not.
 
 ```{r patterns, eval = has_stan}
-pt <- cj_scores_patterns(fit, "RMS", c(RMS = 0.005))
+pt <- cj_scores(by = "pattern", fit, "RMS", c(RMS = 0.005))
 head(subset(pt, contrast_id == "D01_v1_CD4_CMV" & status != "unavailable",
             c(pattern, degree, estimate, lower, upper, p_positive)))
 ```
@@ -228,11 +228,11 @@ The forest plot shows the signed score per contrast with its interval and the
 `+-epsilon` lines; the caption counts the unavailable contrasts.
 
 ```{r heatmap, eval = has_stan, fig.height = 4}
-cj_plot_response_heatmap(pt, "p_positive")
+cytoJointR:::cj_plot_response_heatmap(pt, "p_positive")
 ```
 
 ```{r forest, eval = has_stan, fig.height = 5}
-cj_plot_forest(sc, score = c("RMS", "CCS"))
+plot(sc, score = c("RMS", "CCS"))
 ```
 
 ```{r no-stan, eval = !has_stan, echo = FALSE, results = "asis"}

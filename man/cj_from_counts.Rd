@@ -43,14 +43,4 @@ samples at \code{N = 0} is an error. Samples whose all-negative count was absent
 and not reconstructed (no \code{N}) trigger a warning and are listed in
 \code{provenance$all_negative_assumed_zero}.
 }
-\examples{
-counts <- expand.grid(sample_id = c("D1_ctrl", "D1_cmv"), IFNG = 0:1, TNF = 0:1,
-                      stringsAsFactors = FALSE)
-counts$count <- c(900, 800, 50, 90, 30, 60, 20, 50)
-samples <- data.frame(
-  sample_id = c("D1_ctrl", "D1_cmv"), donor_id = "D1",
-  visit = factor("v1"), parent_population = "CD4",
-  condition = c("control", "CMV"))
-x <- cj_from_counts(counts, samples, c("IFNG", "TNF"))
-x
-}
+\keyword{internal}

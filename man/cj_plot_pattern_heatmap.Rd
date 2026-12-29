@@ -20,6 +20,4 @@ One row per exact pattern (labelled with every marker's state, such as
 \verb{IFNG+ TNF-}), one column per marker, ordered by degree. With \code{contrast},
 a last column prints that contrast's signed \code{net_percent}.
 }
-\examples{
-cj_plot_pattern_heatmap(cj_example(), contrast = "D1_v1_CD4_CMV")
-}
+\keyword{internal}

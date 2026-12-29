@@ -33,17 +33,7 @@
 #' `provenance$all_negative_assumed_zero`.
 #'
 #' @return A `cj_data` object.
-#' @examples
-#' counts <- expand.grid(sample_id = c("D1_ctrl", "D1_cmv"), IFNG = 0:1, TNF = 0:1,
-#'                       stringsAsFactors = FALSE)
-#' counts$count <- c(900, 800, 50, 90, 30, 60, 20, 50)
-#' samples <- data.frame(
-#'   sample_id = c("D1_ctrl", "D1_cmv"), donor_id = "D1",
-#'   visit = factor("v1"), parent_population = "CD4",
-#'   condition = c("control", "CMV"))
-#' x <- cj_from_counts(counts, samples, c("IFNG", "TNF"))
-#' x
-#' @export
+#' @keywords internal
 cj_from_counts <- function(counts, samples, markers, control = CONTROL_CONDITION) {
   bits <- cj_bits(markers)
   stopifnot(is.data.frame(counts), is.data.frame(samples),
@@ -161,10 +151,7 @@ cj_from_counts <- function(counts, samples, markers, control = CONTROL_CONDITION
 #' @param x A `cj_data` object.
 #' @param parent_population One population name found in `x$samples`.
 #' @return A `cj_data` object.
-#' @export
-#' @examples
-#' sim <- cj_simulate_counts(n_donors = 3, seed = 1)
-#' cj_subset(sim$data, "CD4")$samples$parent_population |> unique()
+#' @keywords internal
 cj_subset <- function(x, parent_population) {
   stopifnot(inherits(x, "cj_data"), length(parent_population) == 1L)
   keep <- as.character(x$samples$parent_population) == parent_population
@@ -228,12 +215,7 @@ cj_from_events <- function(cells, markers, samples, thresholds = NULL) {
 #'   the sample names in `gs`. `N` is set to the parent count when absent and
 #'   must equal it when given.
 #' @return A `cj_data` object.
-#' @examples
-#' \dontrun{
-#' cj_from_gatingset(gs, "/live/CD4", c(IFNG = "/live/CD4/IFNG+", TNF = "/live/CD4/TNF+"),
-#'                   samples)
-#' }
-#' @export
+#' @keywords internal
 cj_from_gatingset <- function(gs, node, markers, samples) {
   if (!requireNamespace("flowWorkspace", quietly = TRUE))
     stop("cj_from_gatingset() needs the flowWorkspace package", call. = FALSE)
@@ -276,12 +258,7 @@ tabulate_patterns <- function(parent, pos) {
 #'   `sample_id` column.
 #' @param markers Marker names in the order used in `MarkerComb`.
 #' @return A `cj_data` object.
-#' @examples
-#' x <- data.frame(MarkerComb = c("IFNg-TNF-", "IFNg+TNF-", "IFNg+TNF+"), n = c(90L, 6L, 4L))
-#' samples <- data.frame(sample_id = "s1", donor_id = "D1", visit = factor("v1"),
-#'                       parent_population = "CD4", condition = "control", N = 100)
-#' cj_from_polyicsflow(x, samples, c("IFNg", "TNF"))
-#' @export
+#' @keywords internal
 cj_from_polyicsflow <- function(x, samples, markers) {
   stopifnot(is.data.frame(x), all(c("MarkerComb", "n") %in% names(x)))
   if (!"sample_id" %in% names(x)) {

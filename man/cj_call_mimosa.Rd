@@ -23,9 +23,6 @@ cj_call_mimosa(
 
 \item{fdr}{Threshold for \code{mimosa_response}, on \code{mimosa_fdr}.}
 
-\item{tol, maxit}{EM stopping rule: stop when the log posterior changes by
-less than \code{tol} (relative), or after \code{maxit} iterations.}
-
 \item{missing_control}{\code{"drop"} (only supported mode in v1.0.0); see \emph{Details}.}
 }
 \value{
@@ -63,12 +60,6 @@ a donor without a control sample out and lists it in \code{excluded}. Control
 borrowing (\code{"borrow"}) was withheld from v1.0.0 after failing dev calibration
 (ADR 0005).
 }
-\examples{
-sim <- cj_simulate_counts(n_donors = 12, markers = c("IFNG", "TNF"),
-                          visits = "v1", stimulations = "CMV", seed = 1)
-mm <- cj_call_mimosa(sim$data)
-head(mm$scores)
-}
 \references{
 Finak G et al. (2014). Mixture models for single-cell assays with
 applications to vaccine studies. \emph{Biostatistics} 15(1):87-101.
@@ -76,3 +67,4 @@ applications to vaccine studies. \emph{Biostatistics} 15(1):87-101.
 Newton MA et al. (2004). Detecting differential gene expression with a
 semiparametric hierarchical mixture method. \emph{Biostatistics} 5(2):155-176.
 }
+\keyword{internal}

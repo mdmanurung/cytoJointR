@@ -29,7 +29,7 @@ The \code{display_only} value is for plots only and is not used for inference.
 Describe a \code{cj_data} object per contrast and pattern
 }
 \examples{
-d <- cj_describe(cj_example())
+d <- cj_describe(cj_simulate(n_donors = 4, seed = 1)$data)
 head(d$patterns)
 d$at_least
 }

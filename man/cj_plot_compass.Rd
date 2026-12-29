@@ -20,3 +20,4 @@ What COMPASS's \code{plot()} returns, invisibly.
 Calls \code{plot()} on a native \code{COMPASSResult}, which draws COMPASS's mean-gamma
 heatmap.
 }
+\keyword{internal}

@@ -4,7 +4,7 @@
 MK <- c("IFNG", "TNF", "IL2")
 
 sim_in <- function(donors = 8, cells = 600, seed = 3, populations = "CD4") {
-  sim <- cj_simulate_cells(n_donors = donors, cells_per_sample = cells, seed = seed)
+  sim <- cytoJointR:::cj_simulate_cells(n_donors = donors, cells_per_sample = cells, seed = seed)
   samples <- unique(sim$cells[c("sample_id", "donor_id", "condition")])
   samples$visit <- factor("v1")
   samples$parent_population <- populations
@@ -13,7 +13,7 @@ sim_in <- function(donors = 8, cells = 600, seed = 3, populations = "CD4") {
 
 build <- function(transform = "none", cofactor = NULL, method = "quantile", ...) {
   s <- sim_in(...)
-  x <- cj_from_cells(s$cells, MK, s$samples, transform = transform, cofactor = cofactor,
+  x <- cytoJointR:::cj_from_cells(s$cells, MK, s$samples, transform = transform, cofactor = cofactor,
                      control = "unstim", method = method)
   c(s, list(x = x))
 }
@@ -32,7 +32,7 @@ test_that("quantile gate is the pooled control quantile; stimulated cells play n
   ctrl <- s$cells[s$cells$condition == "unstim", ]
   expect_equal(g$thresholds, vapply(MK, function(m) unname(quantile(ctrl[[m]], 0.999)), 1))
   expect_equal(g$n_control, nrow(ctrl))
-  expect_s3_class(cj_plot_gate(g), "ggplot")
+  expect_s3_class(cytoJointR:::cj_plot_gate(g), "ggplot")
   s$cells[s$cells$condition == "stim", MK] <- s$cells[s$cells$condition == "stim", MK] + 5
   g2 <- cj_gate(s$cells, MK, s$samples, method = "quantile", transform = "none", control = "unstim")
   expect_identical(g2$thresholds, g$thresholds)
@@ -90,8 +90,8 @@ test_that("the transform is applied before thresholding, and the gate fixes it",
   g <- cj_gate(s$cells, MK, s$samples, method = "quantile", transform = "asinh", cofactor = 5, control = "unstim")
   ctrl <- s$cells[s$cells$condition == "unstim", MK]
   expect_equal(unname(g$thresholds[["TNF"]]), unname(quantile(asinh(ctrl$TNF / 5), 0.999)))
-  expect_error(cj_from_cells(s$cells, MK, s$samples, gate = g, transform = "none"), "fixes the transform")
-  x <- cj_from_cells(s$cells, MK, s$samples, gate = g)
+  expect_error(cytoJointR:::cj_from_cells(s$cells, MK, s$samples, gate = g, transform = "none"), "fixes the transform")
+  x <- cytoJointR:::cj_from_cells(s$cells, MK, s$samples, gate = g)
   expect_equal(x$events$X[, "IL2"], asinh(s$cells$IL2 / 5))
   expect_identical(x$intensity$transform, "asinh(x / 5)")
   # non-finite transformed values stop the run
@@ -116,7 +116,7 @@ test_that("cj_from_cells reproduces cj_from_events counts and brute-force intens
       expect_equal(x$intensity$ss[id, k, j], sum(v^2), tolerance = 1e-9)
     }
   }
-  expect_error(cj_from_cells(b$cells[-1], MK, b$samples, transform = "none", control = "unstim"), "sample_id")
+  expect_error(cytoJointR:::cj_from_cells(b$cells[-1], MK, b$samples, transform = "none", control = "unstim"), "sample_id")
   expect_identical(x$samples$condition[grepl("unstim", x$samples$sample_id)][1], "control")
 })
 
@@ -147,7 +147,7 @@ test_that("NICR, Poly-NICR, burdens and IW-FS/PFS equal a per-cell computation",
     b <- if (tr_name == "none") build() else build(transform = "asinh", cofactor = 5)
     tr <- if (tr_name == "none") identity else function(m) asinh(m / 5)
     th <- b$x$intensity$thresholds
-    fs <- suppressMessages(cj_scores_intensity(b$x))
+    fs <- suppressMessages(cytoJointR:::cj_scores_intensity(b$x))
     ct <- b$x$contrasts[!is.na(b$x$contrasts$control_sample_id), ]
     expect_equal(nrow(fs), nrow(ct) * 3L)
     J <- 3L
@@ -173,7 +173,7 @@ test_that("NICR, Poly-NICR, burdens and IW-FS/PFS equal a per-cell computation",
 
 test_that("burden of the polyfunctional cells never exceeds the total; Poly-NICR <= NICR when degree-1 NICR >= 0", {
   b <- build()
-  fs <- suppressMessages(cj_scores_intensity(b$x))
+  fs <- suppressMessages(cytoJointR:::cj_scores_intensity(b$x))
   expect_true(all(fs$poly_b_stim <= fs$b_stim + 1e-12))
   expect_true(all(fs$poly_b_ctrl <= fs$b_ctrl + 1e-12))
   th <- b$x$intensity$thresholds
@@ -187,7 +187,7 @@ test_that("burden of the polyfunctional cells never exceeds the total; Poly-NICR
 
 test_that("frequency + intensity + unmatched equals NICR exactly, and matches a per-cell split", {
   b <- build(donors = 8, cells = 2000)
-  fs <- suppressMessages(cj_scores_intensity(b$x))
+  fs <- suppressMessages(cytoJointR:::cj_scores_intensity(b$x))
   expect_equal(fs$nicr_freq + fs$nicr_int + fs$nicr_unmatched, fs$nicr, tolerance = 1e-12)
   th <- b$x$intensity$thresholds
   ct <- b$x$contrasts[!is.na(b$x$contrasts$control_sample_id), ]
@@ -216,7 +216,7 @@ test_that("FIS: weights sum to one; single-positive reference equals the per-cel
   w <- cytoJointR:::fis_weights(c(5, 3, 2, 0, 4, 0, 0, 1), bits, "pooled")
   expect_equal(colSums(w), c(IFNG = 1, TNF = 1, IL2 = 1), ignore_attr = TRUE)
   expect_true(all(w[bits[, "IFNG"] == 0L, 1] == 0))
-  fs1 <- suppressMessages(cj_scores_intensity(b$x, reference = "single"))
+  fs1 <- suppressMessages(cytoJointR:::cj_scores_intensity(b$x, reference = "single"))
   th <- b$x$intensity$thresholds
   ct <- b$x$contrasts[!is.na(b$x$contrasts$control_sample_id), ]
   r <- 1L; j <- 1L
@@ -225,19 +225,19 @@ test_that("FIS: weights sum to one; single-positive reference equals the per-cel
   row <- fs1[fs1$contrast_id == ct$contrast_id[r] & fs1$marker == MK[j], ]
   expect_equal(row$fis, mean(only(XS)) - mean(only(XU)), tolerance = 1e-10)
   expect_true(any(is.na(fs1$fis)) || any(!is.na(fs1$fis)))
-  fsp <- suppressMessages(cj_scores_intensity(b$x, reference = "pooled", fis_min_n = 1e6))
+  fsp <- suppressMessages(cytoJointR:::cj_scores_intensity(b$x, reference = "pooled", fis_min_n = 1e6))
   expect_true(all(is.na(fsp$fis)))
   expect_true(all(grepl("fewer than", fsp$fis_reason)))
-  expect_error(cj_scores_intensity(b$x, reference = "bogus"), "reference must be")
+  expect_error(cytoJointR:::cj_scores_intensity(b$x, reference = "bogus"), "reference must be")
 })
 
 test_that("bootstrap: reproducible, keeps the RNG stream, intervals bracket and need events", {
   b <- build(donors = 6, cells = 400)
   set.seed(5); a <- runif(1)
   set.seed(5)
-  f1 <- suppressMessages(cj_scores_intensity(b$x, n_boot = 40, seed = 11))
+  f1 <- suppressMessages(cytoJointR:::cj_scores_intensity(b$x, n_boot = 40, seed = 11))
   expect_equal(runif(1), a)
-  f2 <- suppressMessages(cj_scores_intensity(b$x, n_boot = 40, seed = 11))
+  f2 <- suppressMessages(cytoJointR:::cj_scores_intensity(b$x, n_boot = 40, seed = 11))
   expect_identical(f1, f2)
   expect_true(all(f1$nicr_lo <= f1$nicr_hi))
   expect_true(all(f1$nicr_lo <= f1$nicr_hi & f1$poly_nicr_lo <= f1$poly_nicr_hi, na.rm = TRUE))
@@ -247,15 +247,15 @@ test_that("bootstrap: reproducible, keeps the RNG stream, intervals bracket and 
   # resampled counts keep the sample size
   s <- cytoJointR:::boot_stats(1:50, rep(1:8, length.out = 50), matrix(rnorm(100), 50, 2), 8L)
   expect_equal(sum(s$n), 50)
-  nokeep <- cj_from_cells(b$cells, MK, b$samples, transform = "none", control = "unstim",
+  nokeep <- cytoJointR:::cj_from_cells(b$cells, MK, b$samples, transform = "none", control = "unstim",
                           method = "quantile", keep_events = FALSE)
-  expect_error(cj_scores_intensity(nokeep, n_boot = 5), "needs events")
-  expect_error(cj_scores_intensity(cj_example()), "cj_from_cells")
+  expect_error(cytoJointR:::cj_scores_intensity(nokeep, n_boot = 5), "needs events")
+  expect_error(cytoJointR:::cj_scores_intensity(cytoJointR:::cj_example()), "cj_from_cells")
 })
 
 test_that("contrasts without a control are omitted with a message and listed", {
   b <- build(donors = 12, cells = 300, seed = 1)
-  expect_message(fs <- cj_scores_intensity(b$x), "without a control")
+  expect_message(fs <- cytoJointR:::cj_scores_intensity(b$x), "without a control")
   ex <- attr(fs, "excluded")
   expect_gt(nrow(ex), 0)
   expect_false(any(ex$contrast_id %in% fs$contrast_id))
@@ -266,36 +266,36 @@ test_that("cj_subset keeps the intensity summaries of the kept samples", {
   s2 <- s; s2$cells$sample_id <- paste0(s2$cells$sample_id, "_cd8")
   s2$samples$sample_id <- paste0(s2$samples$sample_id, "_cd8"); s2$samples$parent_population <- "CD8"
   cells <- rbind(s$cells, s2$cells); samples <- rbind(s$samples, s2$samples)
-  x <- cj_from_cells(cells, MK, samples, transform = "none", control = "unstim", method = "quantile")
-  sub <- cj_subset(x, "CD8")
+  x <- cytoJointR:::cj_from_cells(cells, MK, samples, transform = "none", control = "unstim", method = "quantile")
+  sub <- cytoJointR:::cj_subset(x, "CD8")
   expect_identical(dimnames(sub$intensity$sx)[[1]], sub$samples$sample_id)
   expect_equal(sub$intensity$sx, x$intensity$sx[sub$samples$sample_id, , ])
   expect_identical(max(sub$events$sample), nrow(sub$samples))
   expect_equal(nrow(sub$events$X), sum(sub$counts))
-  all_fs <- suppressMessages(cj_scores_intensity(x))
-  expect_equal(suppressMessages(cj_scores_intensity(sub))$nicr,
+  all_fs <- suppressMessages(cytoJointR:::cj_scores_intensity(x))
+  expect_equal(suppressMessages(cytoJointR:::cj_scores_intensity(sub))$nicr,
                all_fs$nicr[all_fs$parent_population == "CD8"])
 })
 
 test_that("wrappers fail clearly when the optional package is absent", {
   b <- build()
   local_mocked_bindings(has_pkg = function(pkg) FALSE)
-  expect_message(qs <- cj_quickstart(b$cells, MK, b$samples, gate = b$x$gate, run = "compass"),
+  expect_message(qs <- cytoJointR:::cj_quickstart(b$cells, MK, b$samples, gate = b$x$gate, run = "compass"),
                  "not installed")
   expect_named(qs, c("gate", "data", "description", "intensity"))
 })
 
 test_that("cj_quickstart returns gate, data, description, intensity and poly scores", {
   b <- build()
-  qs <- cj_quickstart(b$cells, MK, b$samples, transform = "none", control = "unstim", method = "quantile",
+  qs <- cytoJointR:::cj_quickstart(b$cells, MK, b$samples, transform = "none", control = "unstim", method = "quantile",
                       run = "poly", n_boot = 5)
   expect_s3_class(qs$gate, "cj_gate")
   expect_s3_class(qs$data, "cj_data")
   expect_s3_class(qs$poly, "cj_call_poly")
   expect_true("nicr_lo" %in% names(qs$intensity))
-  expect_error(cj_quickstart(b$cells, MK, b$samples, transform = "none", control = "unstim",
+  expect_error(cytoJointR:::cj_quickstart(b$cells, MK, b$samples, transform = "none", control = "unstim",
                              method = "quantile", run = character(), fit = TRUE), "epsilon")
-  expect_error(cj_quickstart(b$cells, MK, b$samples, transform = "none", control = "unstim",
+  expect_error(cytoJointR:::cj_quickstart(b$cells, MK, b$samples, transform = "none", control = "unstim",
                              method = "quantile", run = "polyicsflow"), "run must be a subset")
 })
 

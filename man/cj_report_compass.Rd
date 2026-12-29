@@ -186,18 +186,4 @@ for a look, not a verdict: COMPASS's call and a posterior interval answer
 different questions.
 }
 
-\examples{
-\dontshow{if (requireNamespace("COMPASS", quietly = TRUE)) withAutoprint(\{ # examplesIf}
-\donttest{
-sim <- cj_simulate_cells(n_donors = 6, cells_per_sample = 400, seed = 1)
-samples <- unique(sim$cells[c("sample_id", "donor_id", "condition")])
-samples$visit <- factor("v1")
-samples$parent_population <- "CD4"
-rep <- cj_report_compass(sim$cells, c("IFNG", "TNF", "IL2"), samples,
-                         transform = "none", control = "unstim",
-                         gate_args = list(method = "quantile"), n_boot = 20,
-                         compass_args = list(iterations = 200, replications = 2))
-rep[c("donor_id", "compass_response_degree1", "rms", "rms_lower", "rms_upper", "concordance")]
-}
-\dontshow{\}) # examplesIf}
-}
+\keyword{internal}

@@ -28,7 +28,4 @@ This is the counterpart of the COMPASS mean-gamma heatmap, but shows
 signed posterior quantities: the probability that the pattern's
 contribution exceeds epsilon, or its posterior mean.
 }
-\examples{
-pt <- cj_scores_patterns(cj_fit(cj_example(), method = "dirichlet", n_draws = 50, seed = 1), "RMS", c(RMS = 0.005))
-cj_plot_response_heatmap(pt, "estimate")
-}
+\keyword{internal}

@@ -2,7 +2,7 @@
 # gives a known truth, so every claim is checked against it.
 
 gh_sim <- function(profile, markers = "M", batches = 1L, shift = 0, scale = 0, seed = 1, ...) {
-  cj_simulate_gate_cells(profile, markers, samples_per_batch = 3, cells_per_sample = 2500,
+  cytoJointR:::cj_simulate_gate_cells(profile, markers, samples_per_batch = 3, cells_per_sample = 2500,
                          batches = batches, batch_shift = shift, batch_scale = scale, seed = seed, ...)
 }
 gh_gate <- function(s, markers = "M", ...) {
@@ -106,7 +106,7 @@ test_that("cj_from_cells applies the per-batch cuts", {
   samp <- s$samples
   samp$visit <- factor("v1"); samp$parent_population <- "CD4"
   g <- gh_gate(s, by = "batch", method = "quantile")
-  x <- cj_from_cells(s$cells, samples = samp, gate = g)
+  x <- cytoJointR:::cj_from_cells(s$cells, samples = samp, gate = g)
   call <- s$cells$M > g$batch_thresholds[s$cells$batch, "M"]
   by_sample <- tapply(call, s$cells$sample_id, sum)
   expect_equal(unname(x$counts[names(by_sample), 2L]), unname(as.integer(by_sample)))
@@ -163,7 +163,7 @@ test_that("print and plot show the flags", {
   expect_true(any(grepl("high_control_positive", out)))
   gb <- gh_gate(gh_sim("clean", batches = 2, shift = 2), by = "batch")
   expect_true(any(grepl("batch_cut_spread", capture.output(print(gb)))))
-  p <- cj_plot_gate(gb)
+  p <- cytoJointR:::cj_plot_gate(gb)
   expect_s3_class(p, "ggplot")
   expect_true(any(grepl("batch_cut_spread", levels(p$data$marker))))
   expect_gte(length(p$layers), 3L)
@@ -175,10 +175,10 @@ test_that("cofactor rule is scale-free and ignores a positive tail", {
   x <- c(rnorm(n, 0, 300), 10^runif(n / 5, log10(3000), log10(3e5)))
   cells <- data.frame(sample_id = "c1", A = x, B = 2 * x)
   samples <- data.frame(sample_id = "c1", condition = "unstim")
-  cf <- cj_cofactor(cells, c(A = "A"), samples, control = "unstim")
+  cf <- cytoJointR:::cj_cofactor(cells, c(A = "A"), samples, control = "unstim")
   expect_equal(unname(cf), 3 * 300, tolerance = 0.2)
   cells$A <- 10 * cells$A
-  expect_equal(unname(cj_cofactor(cells, c(A = "A"), samples, control = "unstim")), 10 * unname(cf), tolerance = 0.05)
+  expect_equal(unname(cytoJointR:::cj_cofactor(cells, c(A = "A"), samples, control = "unstim")), 10 * unname(cf), tolerance = 0.05)
   g <- cj_gate(cells, c(A = "A", B = "B"), samples, transform = "asinh", cofactor = "auto", control = "unstim")
   expect_match(g$transform$label, "cofactor per marker")
   expect_error(cj_gate(cells, c(A = "A"), samples, transform = "none", cofactor = "auto", control = "unstim"), "asinh")
@@ -193,7 +193,7 @@ test_that("a cofactor named by marker is applied per marker", {
 })
 
 test_that("simulator returns a truth column per marker and respects the batch design", {
-  s <- cj_simulate_gate_cells(c("clean", "t"), c("A", "B"), batches = 2, samples_per_batch = 2,
+  s <- cytoJointR:::cj_simulate_gate_cells(c("clean", "t"), c("A", "B"), batches = 2, samples_per_batch = 2,
                               cells_per_sample = 500, seed = 3)
   expect_setequal(names(s$cells), c("sample_id", "donor_id", "condition", "batch", "A", "B", "truth_A", "truth_B"))
   expect_equal(nrow(s$samples), 2 * 2 * 2)
@@ -223,7 +223,7 @@ test_that("manual gates need no control events, and QC is NA instead of an error
   expect_false(g0$qc$high_control_positive %in% TRUE)
   expect_match(g0$notes, "fewer than 2 control events")
   expect_output(print(g0), "cj_gate")
-  expect_error(cj_plot_gate(g0), "no control events")
+  expect_error(cytoJointR:::cj_plot_gate(g0), "no control events")
   one <- rbind(zero, s$cells[s$cells$condition == "unstim", ][1, ])
   g1 <- gh_gate(list(cells = one, samples = s$samples), method = "manual", thresholds = th)
   expect_identical(g1$n_control, 1L)
@@ -239,8 +239,8 @@ test_that("a stimulated batch with no controls takes the pooled cut and is flagg
   expect_match(g$qc$flags, "batch_without_control")
   expect_equal(g$batch_thresholds["B3", "M"], g$thresholds[["M"]])
   expect_true(any(grepl("batch_without_control", capture.output(print(g)))))
-  expect_true(any(grepl("batch_without_control", levels(cj_plot_gate(g)$data$marker))))
-  x <- cj_from_cells(s$cells, samples = gh_samples_cells(s), gate = g)
+  expect_true(any(grepl("batch_without_control", levels(cytoJointR:::cj_plot_gate(g)$data$marker))))
+  x <- cytoJointR:::cj_from_cells(s$cells, samples = gh_samples_cells(s), gate = g)
   b3 <- s$cells$batch == "B3"
   per_sample <- tapply(s$cells$M[b3] > g$thresholds[["M"]], s$cells$sample_id[b3], sum)
   expect_equal(unname(x$counts[names(per_sample), 2L]), unname(as.integer(per_sample)))
@@ -258,7 +258,7 @@ test_that("NA batch: allowed for samples absent from cells, a warning for stimul
   na_stim <- s; na_stim$samples$batch[na_stim$samples$sample_id == st] <- NA
   expect_warning(g2 <- gh_gate(na_stim, by = "batch"), "no batch")
   expect_true(g2$qc$batch_without_control)
-  x <- cj_from_cells(na_stim$cells, samples = gh_samples_cells(na_stim), gate = g2)
+  x <- cytoJointR:::cj_from_cells(na_stim$cells, samples = gh_samples_cells(na_stim), gate = g2)
   i <- na_stim$cells$sample_id == st
   expect_equal(unname(x$counts[st, 2L]), sum(na_stim$cells$M[i] > g2$thresholds[["M"]]))
   # control sample with NA batch
@@ -271,8 +271,8 @@ test_that("fluorescence scores of a by-batch gate equal the batch-cut brute forc
   s <- gh_sim("clean", markers = c("A", "B"), batches = 3, shift = 2, seed = 12)
   g <- cj_gate(s$cells, c("A", "B"), s$samples, method = "quantile", transform = "none",
                control = "unstim", by = "batch")
-  x <- cj_from_cells(s$cells, samples = gh_samples_cells(s), gate = g)
-  fs <- suppressMessages(cj_scores_intensity(x))
+  x <- cytoJointR:::cj_from_cells(s$cells, samples = gh_samples_cells(s), gate = g)
+  fs <- suppressMessages(cytoJointR:::cj_scores_intensity(x))
   ct <- x$contrasts[!is.na(x$contrasts$control_sample_id), ]
   expect_gt(nrow(ct), 3L)
   burden <- function(id, m) {
@@ -286,14 +286,14 @@ test_that("fluorescence scores of a by-batch gate equal the batch-cut brute forc
   }
 })
 
-test_that("cj_from_cells(cofactor = 'auto') builds a gate with per-marker cofactors", {
+test_that("cytoJointR:::cj_from_cells(cofactor = 'auto') builds a gate with per-marker cofactors", {
   s <- gh_sim("clean", markers = c("A", "B"), seed = 14)
   raw <- s$cells
   raw[c("A", "B")] <- 500 * (raw[c("A", "B")] + 0)
-  x <- cj_from_cells(raw, c("A", "B"), gh_samples_cells(s), transform = "asinh", cofactor = "auto",
+  x <- cytoJointR:::cj_from_cells(raw, c("A", "B"), gh_samples_cells(s), transform = "asinh", cofactor = "auto",
                      control = "unstim")
   expect_match(x$gate$transform$label, "cofactor per marker")
-  cf <- cj_cofactor(raw, c("A", "B"), s$samples, control = "unstim")
+  cf <- cytoJointR:::cj_cofactor(raw, c("A", "B"), s$samples, control = "unstim")
   expect_equal(x$gate$thresholds[["A"]], cj_gate(raw, c("A", "B"), s$samples, transform = "asinh",
                cofactor = cf, control = "unstim")$thresholds[["A"]])
 })
@@ -303,5 +303,5 @@ test_that("cofactor = 'auto' errors name the marker", {
   samples <- data.frame(sample_id = "c1", condition = "unstim")
   expect_error(cj_gate(cells, c(A = "A", Z = "Z"), samples, transform = "asinh", cofactor = "auto",
                        control = "unstim"), "marker Z")
-  expect_error(cj_cofactor(cells, c(A = "A", Z = "Z"), samples, control = "unstim"), "marker Z")
+  expect_error(cytoJointR:::cj_cofactor(cells, c(A = "A", Z = "Z"), samples, control = "unstim"), "marker Z")
 })

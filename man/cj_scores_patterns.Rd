@@ -47,7 +47,4 @@ all scores, and degree 1 for CPS and CCS. CPS contributions are changes in
 positive-cell shares, so single-positive patterns still shape the
 denominators.
 }
-\examples{
-pt <- cj_scores_patterns(cj_fit(cj_example(), method = "dirichlet", n_draws = 50, seed = 1), "RMS", c(RMS = 0.005))
-head(pt)
-}
+\keyword{internal}

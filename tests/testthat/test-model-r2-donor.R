@@ -2,14 +2,14 @@
 
 test_that("the R and Stan log-likelihoods agree with donor effects", {
   skip_if_no_stan()
-  sim <- cj_simulate_counts(n_donors = 5, N = 5000, donor_visit = FALSE, seed = 21)
+  sim <- cytoJointR:::cj_simulate_counts(n_donors = 5, N = 5000, donor_visit = FALSE, seed = 21)
   ll <- loglik_r_vs_stan(sim)
   expect_equal(ll$stan, ll$r, tolerance = 1e-9)
 })
 
 test_that("rung 2 recovers fixed effects, donor scales and correlation", {
   skip_if_no_stan()
-  sim <- cj_simulate_counts(n_donors = 24, N = 5000, donor_visit = FALSE, seed = 21)
+  sim <- cytoJointR:::cj_simulate_counts(n_donors = 24, N = 5000, donor_visit = FALSE, seed = 21)
   fit <- cj_fit(sim$data, chains = 4, seed = 1,
                 donor_visit = FALSE, method = "stan")
   rec <- recovery(fit, sim)
@@ -26,12 +26,12 @@ test_that("rung 2 recovers fixed effects, donor scales and correlation", {
 
 test_that("the centered parameterisation gives the same likelihood and recovery", {
   skip_if_no_stan()
-  sim <- cj_simulate_counts(n_donors = 5, N = 5000, visits = c("v1", "v2"), donor_visit = TRUE,
+  sim <- cytoJointR:::cj_simulate_counts(n_donors = 5, N = 5000, visits = c("v1", "v2"), donor_visit = TRUE,
                             seed = 22)
   ll <- loglik_r_vs_stan(sim, centered = TRUE)
   expect_equal(ll$stan, ll$r, tolerance = 1e-9)
 
-  sim <- cj_simulate_counts(n_donors = 24, N = 5000, donor_visit = FALSE, seed = 21)
+  sim <- cytoJointR:::cj_simulate_counts(n_donors = 24, N = 5000, donor_visit = FALSE, seed = 21)
   fit <- cj_fit(sim$data, chains = 4, seed = 1, donor_visit = FALSE, centered = TRUE, method = "stan")
   rec <- recovery(fit, sim)
   print(rec[7:9, ], digits = 3)
@@ -44,7 +44,7 @@ test_that("the centered parameterisation gives the same likelihood and recovery"
 test_that("a fit keeps its CSVs when an earlier fit from the same seed is collected", {
   skip_if_no_stan()
   fit_once <- function() {
-    sim <- cj_simulate_counts(n_donors = 4, N = 500, donor_visit = FALSE, seed = 21)
+    sim <- cytoJointR:::cj_simulate_counts(n_donors = 4, N = 500, donor_visit = FALSE, seed = 21)
     cj_fit(sim$data, chains = 2, iter_warmup = 100, iter_sampling = 100, seed = 1,
            donor_visit = FALSE, method = "stan")
   }

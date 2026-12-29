@@ -54,11 +54,7 @@ m1_default_truth <- function(d) {
 #'   is finite), `mu` (structured probabilities `softmax(eta_s)`, samples by
 #'   patterns), `p` (realised sample probabilities the counts came from; equal to
 #'   `mu` when `phi = Inf`), `design`.
-#' @examples
-#' sim <- cj_simulate_counts(n_donors = 4, markers = c("IFNG", "TNF"), seed = 1)
-#' sim$data$samples
-#' round(sim$p, 3)
-#' @export
+#' @keywords internal
 cj_simulate_counts <- function(n_donors = 12L, markers = c("IFNG", "TNF"),
                                stimulations = "CMV", visits = "v1", N = 10000L,
                                truth = list(), donor_effects = TRUE, donor_visit = TRUE,

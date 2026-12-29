@@ -14,7 +14,7 @@
 #' @param seed Random seed.
 #' @param threshold Fixed transformed positivity cutoff.
 #' @return A list with `cells` (event-level data frame), `truth`, and `bits`.
-#' @export
+#' @keywords internal
 cj_simulate_cells <- function(n_donors = 12L, cells_per_sample = 1500L,
                               markers = c("IFNG", "TNF", "IL2"),
                               regime = c("antigen", "polyclonal"),

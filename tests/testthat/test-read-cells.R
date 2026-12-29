@@ -35,7 +35,7 @@ test_that("cj_read_fcs output feeds cj_from_cells", {
   cells <- cj_read_fcs(fwd_files(), c(CD38 = "CD38 APC", DR = "HLA-DR V500"))
   samples <- data.frame(sample_id = c("CytoTrol_CytoTrol_1", "CytoTrol_CytoTrol_2"), donor_id = "D1",
                         visit = factor("v1"), parent_population = "all", condition = c("control", "stim"))
-  x <- cj_from_cells(cells, c("CD38", "DR"), samples, transform = "asinh", cofactor = 150, method = "quantile")
+  x <- cytoJointR:::cj_from_cells(cells, c("CD38", "DR"), samples, transform = "asinh", cofactor = 150, method = "quantile")
   expect_s3_class(x, "cj_data")
   expect_equal(unname(rowSums(x$counts)), as.numeric(table(cells$sample_id)[x$samples$sample_id]))
 })
@@ -48,7 +48,7 @@ test_that("cj_read_gatingset returns a population's events by marker description
   skip_if_not(ok, "flowWorkspace does not load in this environment")
   skip_if_not_installed("flowWorkspaceData")
   gs <- flowWorkspace::load_gs(system.file("extdata", "gs_manual", package = "flowWorkspaceData"))
-  cells <- cj_read_gatingset(gs, "CD4", c(CD38 = "CD38 APC", DR = "HLA-DR V500"))
+  cells <- cytoJointR:::cj_read_gatingset(gs, "CD4", c(CD38 = "CD38 APC", DR = "HLA-DR V500"))
   expect_named(cells, c("sample_id", "CD38", "DR"))
   expect_identical(nrow(cells), as.integer(flowWorkspace::gh_pop_get_count(gs[[1]], "CD4")))
   ref <- flowCore::exprs(flowWorkspace::gs_pop_get_data(gs, "CD4")[[1]])

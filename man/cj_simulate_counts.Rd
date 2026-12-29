@@ -55,8 +55,4 @@ Draws data from the model the fit assumes, with known parameters. Each donor
 has, at every visit, one control sample (unless dropped) and one sample per
 stimulation. Donor effects are drawn from the truth's \code{tau} and \code{Omega}.
 }
-\examples{
-sim <- cj_simulate_counts(n_donors = 4, markers = c("IFNG", "TNF"), seed = 1)
-sim$data$samples
-round(sim$p, 3)
-}
+\keyword{internal}

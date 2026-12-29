@@ -63,12 +63,4 @@ A thin pipeline: \code{\link[=cj_gate]{cj_gate()}} (or the gate you give), \code
 \code{\link[=cj_describe]{cj_describe()}}, \code{\link[=cj_scores_intensity]{cj_scores_intensity()}}, \code{\link[=cj_call_poly]{cj_call_poly()}}, and optionally
 \code{\link[=cj_call_compass]{cj_call_compass()}} and \code{\link[=cj_fit]{cj_fit()}} + \code{\link[=cj_scores]{cj_scores()}}.
 }
-\examples{
-sim <- cj_simulate_cells(n_donors = 6, cells_per_sample = 300, seed = 1)
-samples <- unique(sim$cells[c("sample_id", "donor_id", "condition")])
-samples$visit <- factor("v1")
-samples$parent_population <- "CD4"
-qs <- cj_quickstart(sim$cells, c("IFNG", "TNF", "IL2"), samples, transform = "none",
-                    control = "unstim", run = "poly", method = "quantile")
-head(qs$intensity[c("donor_id", "marker", "nicr")])
-}
+\keyword{internal}

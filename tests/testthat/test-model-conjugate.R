@@ -1,5 +1,5 @@
 test_that("C0 returns valid cj_draws whose mean is (a0 + y) / (K * a0 + N)", {
-  sim <- cj_simulate_counts(n_donors = 4, N = 1000, seed = 1)
+  sim <- cytoJointR:::cj_simulate_counts(n_donors = 4, N = 1000, seed = 1)
   x <- sim$data
   dr <- cytoJointR:::cj_fit_dirichlet(x, a0 = 0.5, n_draws = 4000, seed = 1)
   expect_s3_class(dr, "cj_draws")

@@ -262,47 +262,34 @@ print.cj_mimosa2_fit <- function(x, ...) {
 #' responder probabilities are not finite.
 #'
 #' @param x A `cj_data` (or a `cj_fit`, whose data is used).
-#' @param positive `"any"` (default; any marker positive), `"all"` (multi-subset
-#'   polyfunctional mode fitting every non-null Boolean pattern and computing
-#'   baseline-adjusted `mimosa2_FS` / `mimosa2_PFS`), or one marker name; see
-#'   *Details*.
-#' @param min_pos_cells For `positive = "all"`, minimum total positive cells
-#'   across the four samples of all donors required to fit a Boolean pattern
-#'   (default `5L`).
-#' @param baseline_visit The baseline visit. Defaults to the first level of
-#'   `samples$visit`. Every other visit is a follow-up and gets its own fits.
-#' @param fdr Threshold for `mimosa2_response`, on `mimosa2_fdr`. 0.01 is the
-#'   usual MIMOSA2 default.
-#' @param tol,maxit EM stopping rule: stop when the log posterior changes by
-#'   less than `tol` (relative), or after `maxit` iterations.
-#' @param missing_control `"drop"` (default) or `"marginal"`; see *Details*.
-#' @return A `cj_call_mimosa2` list with `fits` (named list of `cj_mimosa2_fit`
-#'   objects, or per-pattern lists of `cj_mimosa2_fit` when `positive = "all"`),
-#'   `scores` (one row per donor and fit: for single-subset modes, the four
-#'   positive counts `ns1`, `nu1`, `ns0`, `nu0`, the four totals `Ns1`, `Nu1`,
-#'   `Ns0`, `Nu0`, `delta`, `mimosa2_p_response`, `mimosa2_fdr`,
-#'   `mimosa2_response`, `control_source`; for `positive = "all"`, `mimosa2_FS`,
-#'   `mimosa2_PFS`, `mimosa2_p_response`, `mimosa2_fdr`, `mimosa2_response`,
-#'   `control_source`), `groups` (one row per fit with its status), `excluded`
-#'   (donors left out, with the reason), and (for `positive = "all"`) `subsets`
-#'   (long per-donor, per-pattern posterior table).
+#' @param baseline_visit Baseline visit level (default: first level of `samples$visit`).
+#' @param positive `"all"` (default; multi-subset polyfunctional mode computing
+#'   baseline-adjusted `mimosa2_FS` / `mimosa2_PFS`), `"any"` (any marker
+#'   positive), or one marker name.
+#' @param fdr Threshold for `mimosa2_response` on `mimosa2_fdr` (default `0.01`).
+#' @param missing_control `"drop"` (default) or `"marginal"`.
+#' @param ... Advanced options: `tol` (`1e-5`), `maxit` (`100L`), `min_pos_cells` (`5L`).
+#' @return A `cj_call_mimosa2` list with `fits`, `scores`, `groups`, `excluded`,
+#'   and (when `positive = "all"`) `subsets`.
 #' @references Finak G et al. (2014). Mixture models for single-cell assays with
 #'   applications to vaccine studies. *Biostatistics* 15(1):87-101.
 #'
 #'   Newton MA et al. (2004). Detecting differential gene expression with a
 #'   semiparametric hierarchical mixture method. *Biostatistics* 5(2):155-176.
-#'
-#'   Design and deviations: `docs/adr/0004-mimosa2-native.md` (ADR 0004).
 #' @export
 #' @examples
 #' \donttest{
-#' sim <- cj_simulate_counts(n_donors = 20, markers = c("IFNG", "TNF"),
-#'                           visits = c("pre", "post"), stimulations = "CMV", seed = 1)
+#' sim <- cj_simulate(n_donors = 20, markers = c("IFNG", "TNF"),
+#'                    visits = c("pre", "post"), stimulations = "CMV", seed = 1)
 #' mm <- cj_call_mimosa2(sim$data)
 #' head(mm$scores)
 #' }
-cj_call_mimosa2 <- function(x, positive = "any", baseline_visit = NULL, fdr = 0.01, tol = 1e-5, maxit = 100L,
-                            missing_control = c("drop", "marginal"), min_pos_cells = 5L) {
+cj_call_mimosa2 <- function(x, baseline_visit = NULL, positive = "all", fdr = 0.01,
+                            missing_control = c("drop", "marginal"), ...) {
+  dots <- list(...)
+  tol <- if (is.null(dots$tol)) 1e-5 else dots$tol
+  maxit <- if (is.null(dots$maxit)) 100L else dots$maxit
+  min_pos_cells <- if (is.null(dots$min_pos_cells)) 5L else dots$min_pos_cells
   missing_control <- match.arg(missing_control)
   if (inherits(x, "cj_fit")) x <- x$data
   if (!inherits(x, "cj_data")) stop("x must be a cj_data or cj_fit", call. = FALSE)
@@ -382,7 +369,8 @@ cj_call_mimosa2 <- function(x, positive = "any", baseline_visit = NULL, fdr = 0.
         sub_fits <- list()
         for (j in seq_len(K_pos)) {
           k <- pos_idx[j]
-          n_k <- vapply(ids, function(i) unname(x$counts[i, k]), numeric(nrow(cf)))
+          col_k <- x$counts[, k]
+          n_k <- vapply(ids, function(i) unname(col_k[match(i, rownames(x$counts))]), numeric(nrow(cf)))
           n_k <- matrix(n_k, nrow = nrow(cf), dimnames = list(cf$donor_id, names(ids)))
           n_k[is.na(n_k)] <- 0
           if (sum(n_k) < min_pos_cells) next

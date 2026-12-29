@@ -45,23 +45,20 @@ marker_map <- function(markers) {
 #' @param markers Character vector of channel names (`$PnN`, e.g. `"B710-A"`) or
 #'   exact channel descriptions (`$PnS`, e.g. `"IFNG BV421"`). Names, when given,
 #'   become the output columns (e.g. `c(IFNG = "IFNG BV421")`).
-#' @param sample_id Sample identifiers, one per file. Defaults to the file name
-#'   without `.fcs`.
-#' @param compensate Apply the spillover matrix stored in each file (keyword
-#'   `SPILL`, `$SPILLOVER` or `SPILLOVER`, the first one present). A file
-#'   without one is an error; pass `FALSE` for files that are already
-#'   compensated.
+#' @param ... Optional overrides: `sample_id` (unique IDs, default file basenames
+#'   without `.fcs`) and `compensate` (logical, default `TRUE`).
 #' @return A data frame with `sample_id` and one numeric column per marker,
-#'   with attribute `compensation`: one row per file with the keyword used
-#'   (`NA` when `compensate = FALSE`).
+#'   with attribute `compensation`.
 #' @export
 #' @examplesIf requireNamespace("flowCore", quietly = TRUE) && requireNamespace("flowWorkspaceData", quietly = TRUE)
 #' f <- system.file("extdata", c("CytoTrol_CytoTrol_1.fcs", "CytoTrol_CytoTrol_2.fcs"),
 #'                  package = "flowWorkspaceData")
 #' cells <- cj_read_fcs(f, c(CD38 = "CD38 APC", HLADR = "HLA-DR V500"))
 #' head(cells)
-#' attr(cells, "compensation")
-cj_read_fcs <- function(files, markers, sample_id = NULL, compensate = TRUE) {
+cj_read_fcs <- function(files, markers, ...) {
+  dots <- list(...)
+  sample_id <- if (is.null(dots$sample_id)) NULL else dots$sample_id
+  compensate <- if (is.null(dots$compensate)) TRUE else dots$compensate
   if (!requireNamespace("flowCore", quietly = TRUE))
     stop("cj_read_fcs() needs the flowCore package", call. = FALSE)
   markers <- marker_map(markers)
@@ -112,12 +109,7 @@ cj_read_fcs <- function(files, markers, sample_id = NULL, compensate = TRUE) {
 #'   (`flowWorkspace::gs_pop_get_data(inverse.transform = TRUE)`).
 #' @return A data frame with `sample_id` (the GatingSet sample names) and one
 #'   numeric column per marker.
-#' @export
-#' @examples
-#' \dontrun{
-#' gs <- flowWorkspace::load_gs(system.file("extdata", "gs_manual", package = "flowWorkspaceData"))
-#' cells <- cj_read_gatingset(gs, "CD4", c(CD38 = "CD38 APC", HLADR = "HLA-DR V500"))
-#' }
+#' @keywords internal
 cj_read_gatingset <- function(gs, node, markers, inverse_transform = FALSE) {
   if (!requireNamespace("flowWorkspace", quietly = TRUE))
     stop("cj_read_gatingset() needs the flowWorkspace package", call. = FALSE)

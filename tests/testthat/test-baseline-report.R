@@ -16,8 +16,8 @@ test_that("cj_report_baseline joins both COMPASS visits to MIMOSA2 and classes e
   post <- setNames(ifelse(donors %in% c(sprintf("D%02d", 1:27)), 0.9, 0.1), paste(donors, "post"))
   pre <- setNames(ifelse(donors %in% sprintf("D%02d", 21:25), 0.9, 0.1), paste(donors, "pre"))
   comp <- stand_in_compass(b$x, c(post, pre))
-  mm <- cj_call_mimosa2(b$x)
-  rep <- cj_report_baseline(b$x, compass = comp, mimosa2 = mm)
+  mm <- cj_call_mimosa2(b$x, positive = "any")
+  rep <- cytoJointR:::cj_report_baseline(b$x, compass = comp, mimosa2 = mm)
   expect_identical(nrow(rep), 40L)
   expect_true(all(rep$visit == "post" & rep$baseline_visit == "pre"))
   cls <- setNames(as.character(rep$agreement), rep$donor_id)
@@ -40,7 +40,7 @@ test_that("a donor MIMOSA2 left out, or without a baseline COMPASS call, is not 
   resp <- setNames(rep(0.9, 80), paste(rep(sprintf("D%02d", 1:40), 2), rep(c("post", "pre"), each = 40)))
   resp["D30 pre"] <- NA # e.g. a baseline contrast COMPASS could not run
   comp <- stand_in_compass(x, resp)
-  rep <- suppressMessages(cj_report_baseline(x, compass = comp, mimosa2 = cj_call_mimosa2(x)))
+  rep <- suppressMessages(cytoJointR:::cj_report_baseline(x, compass = comp, mimosa2 = cj_call_mimosa2(x, positive = "any")))
   expect_identical(as.character(rep$agreement[rep$donor_id == "D03"]), "not_assessed")
   expect_true(is.na(rep$mimosa2_response[rep$donor_id == "D03"]))
   # D30 is a non-responder called by COMPASS at post: without its baseline call the class is unknown.
@@ -50,7 +50,7 @@ test_that("a donor MIMOSA2 left out, or without a baseline COMPASS call, is not 
 test_that("cj_report_baseline runs real COMPASS when no result is given", {
   skip_if_not_installed("COMPASS")
   b <- mimosa2_data()
-  rep <- suppressMessages(cj_report_baseline(b$x, compass_args = list(iterations = 400, replications = 2)))
+  rep <- suppressMessages(cytoJointR:::cj_report_baseline(b$x, compass_args = list(iterations = 400, replications = 2)))
   expect_identical(nrow(rep), 40L)
   expect_false(anyNA(rep$compass_response_followup))
   expect_false(anyNA(rep$compass_response_baseline))

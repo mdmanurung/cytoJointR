@@ -34,9 +34,4 @@ Values are as stored in the GatingSet, which is usually already compensated
 and transformed; then use \code{transform = "none"} in \code{\link[=cj_gate]{cj_gate()}}. With
 \code{inverse_transform = TRUE} the GatingSet's transforms are undone first.
 }
-\examples{
-\dontrun{
-gs <- flowWorkspace::load_gs(system.file("extdata", "gs_manual", package = "flowWorkspaceData"))
-cells <- cj_read_gatingset(gs, "CD4", c(CD38 = "CD38 APC", HLADR = "HLA-DR V500"))
-}
-}
+\keyword{internal}

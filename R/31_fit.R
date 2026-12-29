@@ -83,86 +83,56 @@ m1_stan_data <- function(d, counts, pr) {
 #' `fit$draws_sample` and `fit$draws_structured`, and `fit$draws` points at the
 #' one you chose. For `model = "m1"` they are identical.
 #'
-#' @param x A `cj_data` object.
-#' @param method Inference backend: `"eb"` (default, fast Stan-free empirical-Bayes
-#'   Dirichlet model `c0eb`), `"stan"` (hierarchical HMC count model `m1dm` or
-#'   `m1`; requires `cmdstanr`), or `"dirichlet"` (unpooled conjugate Dirichlet
+#' @param x A `cj_data` object from [cj_data()].
+#' @param method `"eb"` (default, fast Stan-free `c0eb`), `"stan"` (hierarchical
+#'   HMC `m1dm`/`m1`; requires `cmdstanr`), or `"dirichlet"` (unpooled conjugate
 #'   `c0`, Stan-free).
-#' @param model For `method = "stan"`: `"m1dm"` (Dirichlet-multinomial sample
-#'   residual) or `"m1"` (exact multinomial).
-#' @param chains,iter_warmup,iter_sampling Passed to CmdStan (`method = "stan"`).
-#' @param seed Random seed used by all backends.
-#' @param priors Named list that overrides [cj_default_priors()] (`method = "stan"`).
-#'   See `?cj_default_priors`.
-#' @param donor_visit Include the donor-by-visit deviation `u_iv` (`method = "stan"`).
-#'   Ignored, with a message, when the data hold one visit.
-#' @param donor_effects Include donor effects `(b_i, r_im)` (`method = "stan"`);
-#'   `FALSE` gives a fixed-effects-only model.
-#' @param centered For `method = "stan"`: sample donor effects `(b, r)` and `u` on
-#'   their natural scale instead of the noncentered default. Both give the same
-#'   posterior. With many cells per sample (data-dominated donors) the noncentered
-#'   form needs very small steps; in a J = 3, 24-donor, 10 000-cell benchmark the
-#'   centered form with a dense metric (set automatically) took about a quarter of
-#'   the time. But the centered form funnels when any donor variance is near zero:
-#'   in the 2026-11-02 pilot, null and dependence-only truths (no donor variation
-#'   in the induced effect) gave R-hat up to 1.4 and bulk ESS below 30, and fitting
-#'   `donor_visit = TRUE` to data without donor-by-visit variation gave R-hat 1.23.
-#'   `FALSE` (default) is the safe choice; use `TRUE` only as a speed option when
-#'   donor variation is clearly present.
-#' @param draw_level For `method = "stan"`: `"sample"` (default) returns
-#'   realised sample probabilities `p_s | y_s`; `"structured"` returns
-#'   model-level `mu_s = softmax(eta_s)`.
-#' @param n_draws Number of posterior draws for `method = "eb"` or `"dirichlet"`
-#'   (default `4000L`).
-#' @param a0 Dirichlet concentration for `method = "eb"` or `"dirichlet"`
-#'   (default `0.5`).
-#' @param ... Extra arguments passed to the backend: for `method = "eb"`,
-#'   optional hyperparameters (`pool_patterns`, `sd_min`, `null_mass`,
-#'   `min_blocks`); for `method = "stan"`, passed to CmdStanModel's `$sample()`
-#'   method (for example `adapt_delta`; defaults: `refresh = 0`,
-#'   `parallel_chains = min(chains, 4)`, `metric = "dense_e"` if `centered` else
-#'   `"diag_e"`, `sig_figs = 18`).
-#' @return For `method = "eb"` or `"dirichlet"`, a `cj_draws` object ready for
-#'   [cj_scores()], [cj_scores_markers()], [cj_scores_patterns()], and
-#'   [cj_visit_change()]. For `method = "stan"`, a `cj_fit` whose `$draws$p`
-#'   holds probabilities for every sample (`draw_kind = "in_sample_donor_conditional"`),
-#'   `$design` the design and parameter map, `$diagnostics` R-hat, ESS,
-#'   divergences, treedepth and E-BFMI, and `$engine_fit` the `CmdStanMCMC`
-#'   object (with `log_lik` per sample for LOO).
+#' @param seed Random seed used by all backends (default `1L`).
+#' @param ... Advanced backend options: for `"eb"`/`"dirichlet"`, `n_draws`
+#'   (`4000L`), `a0` (`0.5`), `pool_patterns`, `sd_min`, `null_mass`,
+#'   `min_blocks`; for `"stan"`, `model` (`"m1dm"` or `"m1"`), `draw_level`
+#'   (`"sample"` or `"structured"`), `chains` (`4L`), `iter_warmup` (`1000L`),
+#'   `iter_sampling` (`1000L`), `priors`, `donor_visit` (`TRUE`),
+#'   `donor_effects` (`TRUE`), `centered` (`FALSE`), plus CmdStan `$sample()`
+#'   arguments (e.g. `adapt_delta = 0.95`).
+#' @return A `cj_draws` (`method = "eb"` / `"dirichlet"`) or `cj_fit`
+#'   (`method = "stan"`) object ready for [cj_scores()] and [cj_visit_change()].
 #' @examples
-#' sim <- cj_simulate_counts(n_donors = 8, seed = 1)
+#' sim <- cj_simulate(n_donors = 8, seed = 1)
 #' draws <- cj_fit(sim$data, n_draws = 200, seed = 1)
-#' eps <- c(RMS = 0.005, poly_absolute = 0.005, poly_marginal = 0.005, CPS = 0.02,
-#'          CCS = 0.005, breadth = 0.05, marker_magnitude = 0.005)
-#' head(cj_scores(draws, eps))
-#' \dontrun{
-#' fit <- cj_fit(sim$data, method = "stan", chains = 2,
-#'               iter_warmup = 300, iter_sampling = 300, seed = 1)
-#' summary(fit)
-#' }
+#' head(cj_scores(draws))
 #' @export
-cj_fit <- function(x, method = c("eb", "stan", "dirichlet"), model = c("m1dm", "m1"),
-                   chains = 4L, iter_warmup = 1000L, iter_sampling = 1000L, seed = 1L,
-                   priors = list(), donor_visit = TRUE, donor_effects = TRUE,
-                   centered = FALSE, draw_level = c("sample", "structured"),
-                   n_draws = 4000L, a0 = 0.5, ...) {
+cj_fit <- function(x, method = c("eb", "stan", "dirichlet"), seed = 1L, ...) {
   stopifnot(inherits(x, "cj_data"))
   method <- match.arg(method)
-  if (method == "eb")
-    return(cj_fit_dirichlet_eb(x, a0 = a0, n_draws = n_draws, seed = seed, ...))
-  if (method == "dirichlet")
-    return(cj_fit_dirichlet(x, a0 = a0, n_draws = n_draws, seed = seed))
-  model <- match.arg(model)
-  level <- match.arg(draw_level)
+  dots <- list(...)
+  take <- function(nm, default) if (is.null(dots[[nm]])) default else dots[[nm]]
+  if (method == "eb") {
+    a0 <- take("a0", 0.5); n_draws <- take("n_draws", 4000L)
+    eb_dots <- dots[setdiff(names(dots), c("a0", "n_draws"))]
+    return(do.call(cj_fit_dirichlet_eb, c(list(x, a0 = a0, n_draws = n_draws, seed = seed), eb_dots)))
+  }
+  if (method == "dirichlet") {
+    return(cj_fit_dirichlet(x, a0 = take("a0", 0.5), n_draws = take("n_draws", 4000L), seed = seed))
+  }
+  model <- match.arg(take("model", "m1dm"), c("m1dm", "m1"))
+  level <- match.arg(take("draw_level", "sample"), c("sample", "structured"))
+  chains <- take("chains", 4L)
+  iter_warmup <- take("iter_warmup", 1000L)
+  iter_sampling <- take("iter_sampling", 1000L)
+  priors <- take("priors", list())
+  donor_visit <- take("donor_visit", TRUE)
+  donor_effects <- take("donor_effects", TRUE)
+  centered <- take("centered", FALSE)
+  stan_known <- c("model", "draw_level", "chains", "iter_warmup", "iter_sampling",
+                  "priors", "donor_visit", "donor_effects", "centered", "n_draws", "a0")
+  stan_dots <- dots[setdiff(names(dots), stan_known)]
   d <- cj_design(x, donor_effects, donor_visit, centered, overdispersed = model == "m1dm")
   pr <- cj_resolve_priors(priors, d)
-  # cmdstanr names CSVs from the global RNG and the minute, so two fits that start from the
-  # same seed collide, and the older fit's finalizer then deletes the newer fit's files.
-  # A private output_dir is not auto-deleted, so the files live as long as the session.
   out <- tempfile("m1_out_")
   dir.create(out)
   args <- utils::modifyList(list(refresh = 0, parallel_chains = min(chains, 4L), sig_figs = 18,
-                           metric = if (centered) "dense_e" else "diag_e", output_dir = out), list(...))
+                           metric = if (centered) "dense_e" else "diag_e", output_dir = out), stan_dots)
   engine <- do.call(m1_compile()$sample,
                     c(list(data = m1_stan_data(d, x$counts, pr), chains = chains,
                            iter_warmup = iter_warmup, iter_sampling = iter_sampling,

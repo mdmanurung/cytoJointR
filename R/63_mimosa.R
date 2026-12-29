@@ -132,12 +132,7 @@ print.cj_mimosa_fit <- function(x, ...) {
 #'
 #'   Newton MA et al. (2004). Detecting differential gene expression with a
 #'   semiparametric hierarchical mixture method. *Biostatistics* 5(2):155-176.
-#' @export
-#' @examples
-#' sim <- cj_simulate_counts(n_donors = 12, markers = c("IFNG", "TNF"),
-#'                           visits = "v1", stimulations = "CMV", seed = 1)
-#' mm <- cj_call_mimosa(sim$data)
-#' head(mm$scores)
+#' @keywords internal
 cj_call_mimosa <- function(x, positive = "any", visit = NULL, fdr = 0.01, tol = 1e-5, maxit = 100L,
                            missing_control = "drop") {
   missing_control <- match.arg(missing_control, choices = "drop")

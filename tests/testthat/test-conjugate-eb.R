@@ -1,5 +1,5 @@
 eb_sim <- function(seed = 4, n = 24) {
-  cj_simulate_counts(n_donors = n, markers = c("IFNG", "TNF", "IL2"), stimulations = "CMV", N = 10000, seed = seed,
+  cytoJointR:::cj_simulate_counts(n_donors = n, markers = c("IFNG", "TNF", "IL2"), stimulations = "CMV", N = 10000, seed = seed,
                      truth = list(alpha = c(IFNG = -8.3, TNF = -8, IL2 = -7.7),
                                   gamma = rbind(stim_CMV = c(0.2, 0.4, 0.6)), theta0 = rep(0.6, 3),
                                   delta = matrix(0, 1, 3), tau = c(0.5, 0.2), Omega = diag(2), tau_u = 0))
@@ -63,13 +63,13 @@ test_that("cj_report_compass accepts magnitude_model = 'c0eb'", {
                      visit = ct$visit, parent_population = ct$parent_population, compass_FS = 0.1, compass_PFS = 0.1,
                      compass_response_degree1 = 0.2, compass_response_degree2 = 0.1, control_source = "paired",
                      control_fallback = FALSE, control_shift_check = NA_character_)
-  rep <- cj_report_compass(x, magnitude_model = "c0eb", compass = comp, n_draws = 500, seed = 1)
+  rep <- cytoJointR:::cj_report_compass(x, magnitude_model = "c0eb", compass = comp, n_draws = 500, seed = 1)
   expect_equal(unique(rep$magnitude_model), "c0eb")
   expect_true(all(rep$rms_lower <= rep$rms & rep$rms <= rep$rms_upper))
 })
 
 two_stim <- function(seed = 5, n = 16) {
-  cj_simulate_counts(n_donors = n, markers = c("IFNG", "TNF"), stimulations = c("CMV", "SEB"), N = 20000, seed = seed,
+  cytoJointR:::cj_simulate_counts(n_donors = n, markers = c("IFNG", "TNF"), stimulations = c("CMV", "SEB"), N = 20000, seed = seed,
                      truth = list(alpha = c(IFNG = -6, TNF = -6),
                                   gamma = rbind(stim_CMV = c(1.6, 1.6), stim_SEB = c(0, 0)),
                                   theta0 = 0.5, delta = matrix(0, 2, 1), tau = c(0.4, 0.1, 0.1),
@@ -116,13 +116,13 @@ test_that("a partial epsilon is filled from the defaults, and ignored arguments 
                      visit = ct$visit, parent_population = ct$parent_population, compass_FS = 0.1, compass_PFS = 0.1,
                      compass_response_degree1 = 0.2, compass_response_degree2 = 0.1, control_source = "paired",
                      control_fallback = FALSE, control_shift_check = NA_character_)
-  rep <- cj_report_compass(x, compass = comp, epsilon = c(RMS = 5e-4), n_draws = 300, seed = 1)
+  rep <- cytoJointR:::cj_report_compass(x, compass = comp, epsilon = c(RMS = 5e-4), n_draws = 300, seed = 1)
   expect_equal(attr(rep, "settings")$epsilon[["CPS"]], REPORT_EPSILON[["CPS"]])
   expect_equal(attr(rep, "settings")$epsilon[["RMS"]], 5e-4)
-  expect_warning(cj_report_compass(x, magnitude_model = "c0", compass = comp, fit_args = list(sd_min = 0.1), n_draws = 300),
+  expect_warning(cytoJointR:::cj_report_compass(x, magnitude_model = "c0", compass = comp, fit_args = list(sd_min = 0.1), n_draws = 300),
                  "ignored")
   # fit_args overriding a default argument (e.g., a0) does not error with duplicate formals
-  rep_override <- cj_report_compass(x, magnitude_model = "c0eb", compass = comp,
+  rep_override <- cytoJointR:::cj_report_compass(x, magnitude_model = "c0eb", compass = comp,
                                     fit_args = list(a0 = 1), n_draws = 200, seed = 1)
   expect_s3_class(rep_override, "cj_compass_report")
 })

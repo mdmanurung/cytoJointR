@@ -258,10 +258,7 @@ contrast_keys <- function(ct) {
 #'   Scores are `RMS`, `poly_absolute`, `poly_marginal`, `CPS`, `CCS`, `breadth` and
 #'   `marker_magnitude`. Values are signed and never clipped. `experimental` is
 #'   `TRUE` for `CCS`, which is not calibrated under donor heterogeneity.
-#' @export
-#' @examples
-#' d <- cj_fit(cj_example(), method = "dirichlet", n_draws = 20, seed = 1)
-#' head(cj_score_draws(d))
+#' @keywords internal
 cj_score_draws <- function(x, ccs_gate = CCS_GATE_DEFAULT) {
   check_ccs_gate(ccs_gate)
   d <- as_draws(x)
@@ -361,13 +358,8 @@ summarise_columns <- function(cols, G, bad, eps, level, max_failure) {
 #'   `CCS`, and a call that returns `CCS` rows emits one message saying so:
 #'   CCS is not calibrated under donor heterogeneity (see
 #'   `IMPLEMENTATION_STATUS.md`). Silence it with [suppressMessages()].
-#' @export
-#' @examples
-#' d <- cj_fit(cj_example(), method = "dirichlet", n_draws = 100, seed = 1)
-#' eps <- c(RMS = 0.005, poly_absolute = 0.005, poly_marginal = 0.005, CPS = 0.02,
-#'          CCS = 0.005, breadth = 0.05, marker_magnitude = 0.005)
-#' head(cj_scores(d, eps))
-cj_scores <- function(x, epsilon, level = 0.9, max_failure = 0.01, ccs_gate = CCS_GATE_DEFAULT) {
+#' @keywords internal
+cj_scores_global <- function(x, epsilon, level = 0.9, max_failure = 0.01, ccs_gate = CCS_GATE_DEFAULT) {
   check_ccs_gate(ccs_gate)
   d <- as_draws(x)
   check_epsilon(epsilon, c(GLOBAL_SCORES, "marker_magnitude"))
@@ -382,8 +374,10 @@ cj_scores <- function(x, epsilon, level = 0.9, max_failure = 0.01, ccs_gate = CC
   }))
   out$experimental <- out$score %in% SCORE_EXPERIMENTAL
   if (any(out$experimental)) message(CCS_NOTE)
-  apply_ccs_gate(out, ccs_gate_table(x, d, ccs_gate),
-                 c("estimate", "lower", "upper", "p_positive", "p_negative", "p_negligible"))
+  out <- apply_ccs_gate(out, ccs_gate_table(x, d, ccs_gate),
+                        c("estimate", "lower", "upper", "p_positive", "p_negative", "p_negligible"))
+  class(out) <- c("cj_scores", "data.frame")
+  out
 }
 
 #' Marker-wise magnitude views (overlapping)
@@ -396,9 +390,7 @@ cj_scores <- function(x, epsilon, level = 0.9, max_failure = 0.01, ccs_gate = CC
 #' @param epsilon One nonnegative number on the fraction scale.
 #' @return A data frame like [cj_scores()] for `marker_magnitude`, plus
 #'   `overlapping = TRUE`.
-#' @export
-#' @examples
-#' cj_scores_markers(cj_fit(cj_example(), method = "dirichlet", n_draws = 50, seed = 1), epsilon = 0.005)
+#' @keywords internal
 cj_scores_markers <- function(x, epsilon, level = 0.9, max_failure = 0.01) {
   if (length(epsilon) != 1L) stop("epsilon must be one number", call. = FALSE)
   d <- as_draws(x)
@@ -442,10 +434,7 @@ cj_scores_markers <- function(x, epsilon, level = 0.9, max_failure = 0.01) {
 #'   `status`, `reason` (as in [cj_scores()]) and `experimental` (`TRUE` for `CCS`,
 #'   which is not calibrated under donor heterogeneity). For a `cj_fit` it also has the raw counts `n_U`, `n_S`
 #'   and the parent totals `N_U`, `N_S`.
-#' @export
-#' @examples
-#' pt <- cj_scores_patterns(cj_fit(cj_example(), method = "dirichlet", n_draws = 50, seed = 1), "RMS", c(RMS = 0.005))
-#' head(pt)
+#' @keywords internal
 cj_scores_patterns <- function(x, score = c("RMS", "CPS", "CCS"), epsilon, level = 0.9,
                                max_failure = 0.01, ccs_gate = CCS_GATE_DEFAULT) {
   score <- match.arg(score, several.ok = TRUE)

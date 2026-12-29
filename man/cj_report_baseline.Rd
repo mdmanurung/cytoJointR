@@ -71,3 +71,4 @@ COMPASS sees every Boolean subset; MIMOSA2 sees one count (\code{positive} in
 \code{\link[=cj_call_mimosa2]{cj_call_mimosa2()}}). A \code{"compass_only"} row can be a response in a subset that
 the MIMOSA2 count dilutes.
 }
+\keyword{internal}

@@ -1,5 +1,11 @@
 # cytoJointR 1.0.0
 
+* **Minimalist 12-export public API + S3 `plot()`**: consolidated 53 exports down to 12 intuitive
+  functions (`cj_read_fcs()`, `cj_data()`, `cj_gate()`, `cj_describe()`, `cj_fit()`, `cj_scores()`,
+  `cj_visit_change()`, `cj_call_poly()`, `cj_call_mimosa2()`, `cj_call_compass()`, `cj_report()`,
+  `cj_simulate()`) plus S3 `plot()` methods (`cj_gate`, `cj_data`, `cj_scores`, `cj_compass`,
+  `cj_compass_report`), moving advanced tuning knobs behind `...`.
+
 ## API harmonization & new polyfunctionality callers
 
 * **Harmonized 6-family API (53 → 39 exports):**

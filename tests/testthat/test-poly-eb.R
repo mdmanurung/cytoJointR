@@ -38,7 +38,7 @@ poly_trial_data <- function(seed = 101L) {
     }
   }
   list(
-    x = cj_from_counts(do.call(rbind, rows), do.call(rbind, meta), markers),
+    x = cytoJointR:::cj_from_counts(do.call(rbind, rows), do.call(rbind, meta), markers),
     group = setNames(group, donors)
   )
 }

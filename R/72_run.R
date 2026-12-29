@@ -29,15 +29,7 @@ as_cj_data <- function(x, markers = NULL, samples = NULL, gate = NULL, transform
 #' @param compass_args List of arguments to [cj_call_compass()].
 #' @return A list: `gate`, `data`, `description`, `intensity`, and, when run,
 #'   `poly`, `compass`, `fit`, `scores`.
-#' @export
-#' @examples
-#' sim <- cj_simulate_cells(n_donors = 6, cells_per_sample = 300, seed = 1)
-#' samples <- unique(sim$cells[c("sample_id", "donor_id", "condition")])
-#' samples$visit <- factor("v1")
-#' samples$parent_population <- "CD4"
-#' qs <- cj_quickstart(sim$cells, c("IFNG", "TNF", "IL2"), samples, transform = "none",
-#'                     control = "unstim", run = "poly", method = "quantile")
-#' head(qs$intensity[c("donor_id", "marker", "nicr")])
+#' @keywords internal
 cj_quickstart <- function(cells, markers, samples, gate = NULL, transform = NULL, control = "control",
                           n_boot = 0L, run = c("poly", "compass"), fit = FALSE, epsilon = NULL,
                           fit_args = list(), compass_args = list(), ...) {

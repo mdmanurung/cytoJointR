@@ -1,6 +1,6 @@
 test_that("cj_call_mimosa2 passes each donor's four samples to the model by name", {
   b <- mimosa2_data()
-  mm <- cj_call_mimosa2(b$x)
+  mm <- cj_call_mimosa2(b$x, positive = "any")
   expect_s3_class(mm, "cj_call_mimosa2")
   expect_s3_class(mm$fits[[1]], "cj_mimosa2_fit")
   expect_identical(mm$groups$status, "fitted")
@@ -14,7 +14,7 @@ test_that("cj_call_mimosa2 passes each donor's four samples to the model by name
 
 test_that("cj_call_mimosa2 separates simulated responders from non-responders", {
   b <- mimosa2_data()
-  s <- cj_call_mimosa2(b$x)$scores
+  s <- cj_call_mimosa2(b$x, positive = "any")$scores
   truth <- s$donor_id %in% b$responders
   # A clear effect (0.002 to 0.006 at 20,000 cells): every responder outranks every non-responder.
   expect_gt(min(s$mimosa2_p_response[truth]), max(s$mimosa2_p_response[!truth]))
@@ -26,14 +26,14 @@ test_that("positive = <marker> counts that marker's cells; bad arguments fail", 
   s <- cj_call_mimosa2(b$x, positive = "TNF")$scores
   expect_true(all(s$ns1 == 0 & s$nu1 == 0))
   expect_error(cj_call_mimosa2(b$x, positive = "IL2"), "positive must be")
-  expect_error(cj_call_mimosa2(b$x, baseline_visit = "v9"), "baseline_visit must be")
+  expect_error(cj_call_mimosa2(b$x, baseline_visit = "v9", positive = "any"), "baseline_visit must be")
 })
 
 test_that("a donor without all four samples is left out with the reason", {
   x <- mimosa2_data()$x
   x$contrasts$control_sample_id[x$contrasts$contrast_id == "D03_pre_CD4_CMV"] <- NA
   x$contrasts$control_sample_id[x$contrasts$contrast_id == "D05_post_CD4_CMV"] <- NA
-  expect_message(mm <- cj_call_mimosa2(x), "2 donor-fit")
+  expect_message(mm <- cj_call_mimosa2(x, positive = "any"), "2 donor-fit")
   expect_setequal(mm$excluded$donor_id, c("D03", "D05"))
   expect_identical(mm$excluded$reason[mm$excluded$donor_id == "D03"], "no control sample at baseline")
   expect_identical(mm$excluded$reason[mm$excluded$donor_id == "D05"], "no control sample at follow-up")
@@ -95,7 +95,7 @@ test_that("missing_control = 'marginal' keeps a donor with one missing control a
   x$contrasts$control_sample_id[x$contrasts$contrast_id == "D07_pre_CD4_CMV"] <- NA
   # D09 has no stimulated sample at baseline: no contrast row at the baseline visit.
   x$contrasts <- x$contrasts[x$contrasts$contrast_id != "D09_pre_CD4_CMV", ]
-  expect_message(mm <- cj_call_mimosa2(x, missing_control = "marginal"), "lose power")
+  expect_message(mm <- cj_call_mimosa2(x, missing_control = "marginal", positive = "any"), "lose power")
   s <- mm$scores
   expect_identical(s$control_source[s$donor_id == "D07"], "marginal: u0 missing")
   expect_identical(s$Nu0[s$donor_id == "D07"], 0)
@@ -107,19 +107,19 @@ test_that("missing_control = 'marginal' keeps a donor with one missing control a
   expect_identical(mm$groups$n_donors, 39L)
   expect_identical(mm$groups$status, "fitted")
   # The default still drops the donor with a missing control.
-  expect_false("D07" %in% suppressMessages(cj_call_mimosa2(x))$scores$donor_id)
+  expect_false("D07" %in% suppressMessages(cj_call_mimosa2(x, positive = "any"))$scores$donor_id)
 })
 
 test_that("a donor with both controls missing stays excluded under 'marginal'", {
   x <- mimosa2_data()$x
   x$contrasts$control_sample_id[x$contrasts$contrast_id %in% c("D03_pre_CD4_CMV", "D03_post_CD4_CMV")] <- NA
-  mm <- suppressMessages(cj_call_mimosa2(x, missing_control = "marginal"))
+  mm <- suppressMessages(cj_call_mimosa2(x, missing_control = "marginal", positive = "any"))
   expect_identical(mm$excluded$reason[mm$excluded$donor_id == "D03"], "no control sample at either visit")
 })
 
 test_that("missing_control = 'borrow' is withheld in v1.0.0", {
   x <- mimosa2_data()$x
-  expect_error(cj_call_mimosa2(x, missing_control = "borrow"), "should be one of")
+  expect_error(cj_call_mimosa2(x, missing_control = "borrow", positive = "any"), "should be one of")
 })
 
 test_that("a group with every donor excluded keeps its status row and the other groups still fit", {
@@ -128,7 +128,7 @@ test_that("a group with every donor excluded keeps its status row and the other 
   seb$stimulation <- "SEB"; seb$contrast_id <- sub("CMV", "SEB", seb$contrast_id)
   seb$stim_sample_id <- sub("CMV", "SEB", seb$stim_sample_id)
   x$contrasts <- rbind(x$contrasts, seb)
-  mm <- suppressMessages(cj_call_mimosa2(x, missing_control = "drop"))
+  mm <- suppressMessages(cj_call_mimosa2(x, missing_control = "drop", positive = "any"))
   g <- mm$groups[mm$groups$stimulation == "SEB", ]
   expect_identical(nrow(g), 1L)
   expect_match(g$status, "fewer than 2")

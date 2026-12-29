@@ -19,12 +19,7 @@ pattern_order <- function(p) {
 #' @param scores Output of [cj_scores()] or [cj_scores_markers()].
 #' @param score Scores to show.
 #' @return A ggplot object.
-#' @export
-#' @examples
-#' d <- cj_fit(cj_example(), method = "dirichlet", n_draws = 50, seed = 1)
-#' eps <- c(RMS = 0.005, poly_absolute = 0.005, poly_marginal = 0.005, CPS = 0.02,
-#'          CCS = 0.005, breadth = 0.05, marker_magnitude = 0.005)
-#' cj_plot_forest(cj_scores(d, eps), score = c("RMS", "CCS"))
+#' @keywords internal
 cj_plot_forest <- function(scores, score = c("RMS", "poly_absolute", "CPS", "CCS")) {
   s <- scores[scores$score %in% score, ]
   s$panel <- ifelse(is.na(s$marker), score_label(s$score), paste0(s$score, ": ", s$marker))
@@ -77,10 +72,7 @@ plot_score_title <- function(pd) {
 #'   for the posterior mean contribution.
 #' @param score Which score of `patterns` to draw.
 #' @return A ggplot object. The mean scale is symmetric around zero.
-#' @export
-#' @examples
-#' pt <- cj_scores_patterns(cj_fit(cj_example(), method = "dirichlet", n_draws = 50, seed = 1), "RMS", c(RMS = 0.005))
-#' cj_plot_response_heatmap(pt, "estimate")
+#' @keywords internal
 cj_plot_response_heatmap <- function(patterns, value = c("p_positive", "estimate"),
                                     score = NULL) {
   value <- match.arg(value)
@@ -105,10 +97,7 @@ cj_plot_response_heatmap <- function(patterns, value = c("p_positive", "estimate
 #' @inheritParams cj_plot_response_heatmap
 #' @param contrast Contrast ids to show; default all.
 #' @return A ggplot object.
-#' @export
-#' @examples
-#' pt <- cj_scores_patterns(cj_fit(cj_example(), method = "dirichlet", n_draws = 50, seed = 1), "RMS", c(RMS = 0.005))
-#' cj_plot_contributions(pt, contrast = "D1_v1_CD4_CMV")
+#' @keywords internal
 cj_plot_contributions <- function(patterns, score = NULL, contrast = NULL) {
   pd <- pattern_plot_data(patterns, score)
   if (!is.null(contrast)) pd <- pd[pd$contrast_id %in% contrast, ]

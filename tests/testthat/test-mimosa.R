@@ -40,9 +40,9 @@ test_that("responders outrank non-responders and the fit converges", {
   expect_gt(fit$mu[1], fit$mu[2])
 })
 
-test_that("cj_call_mimosa() returns scores per donor with q-values and control_source", {
+test_that("cytoJointR:::cj_call_mimosa() returns scores per donor with q-values and control_source", {
   dat <- mimosa2_data(); x <- dat$x
-  mm <- cj_call_mimosa(x, visit = "post")
+  mm <- cytoJointR:::cj_call_mimosa(x, visit = "post")
   expect_s3_class(mm, "cj_call_mimosa")
   s <- mm$scores
   expect_identical(nrow(s), 40L)
@@ -57,20 +57,20 @@ test_that("cj_call_mimosa() returns scores per donor with q-values and control_s
 test_that("missing_control = 'drop' excludes missing controls and 'borrow' is withheld in v1.0.0", {
   x <- mimosa2_data()$x
   x$contrasts$control_sample_id[x$contrasts$contrast_id == "D07_post_CD4_CMV"] <- NA
-  expect_false("D07" %in% suppressMessages(cj_call_mimosa(x, visit = "post")$scores$donor_id))
-  expect_error(cj_call_mimosa(x, visit = "post", missing_control = "borrow"), "should be")
+  expect_false("D07" %in% suppressMessages(cytoJointR:::cj_call_mimosa(x, visit = "post")$scores$donor_id))
+  expect_error(cytoJointR:::cj_call_mimosa(x, visit = "post", missing_control = "borrow"), "should be")
 })
 
-test_that("cj_call_mimosa() needs a visit when the data have several, and errors on an unknown one", {
+test_that("cytoJointR:::cj_call_mimosa() needs a visit when the data have several, and errors on an unknown one", {
   x <- mimosa2_data()$x
-  expect_error(cj_call_mimosa(x), "visit")
-  expect_error(cj_call_mimosa(x, visit = "nope"), "visit")
+  expect_error(cytoJointR:::cj_call_mimosa(x), "visit")
+  expect_error(cytoJointR:::cj_call_mimosa(x, visit = "nope"), "visit")
 })
 
 test_that("a group with every donor excluded gets a status row and keeps its stimulation", {
   x <- mimosa2_data()$x
   x$contrasts$control_sample_id <- NA
-  mm <- suppressMessages(cj_call_mimosa(x, visit = "post"))
+  mm <- suppressMessages(cytoJointR:::cj_call_mimosa(x, visit = "post"))
   expect_identical(mm$groups$stimulation, "CMV")
   expect_identical(mm$groups$parent_population, "CD4")
   expect_match(mm$groups$status, "fewer than 2")

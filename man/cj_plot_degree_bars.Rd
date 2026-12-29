@@ -19,6 +19,4 @@ percent; their number is reported with a message.
 Mean signed net percent per stimulation and degree (bars from 0), with one
 point per contrast. Values are signed; nothing is clipped.
 }
-\examples{
-cj_plot_degree_bars(cj_example(), "at_least")
-}
+\keyword{internal}

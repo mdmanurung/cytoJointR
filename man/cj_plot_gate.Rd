@@ -20,10 +20,4 @@ any QC flag (\code{cut_in_broad_tail}, \code{high_control_positive},
 \code{batch_cut_spread}). Check every panel before using the gate; a threshold
 inside the negative peak or far from the tail is a gating error.
 }
-\examples{
-sim <- cj_simulate_cells(n_donors = 6, cells_per_sample = 400, seed = 1)
-samples <- unique(sim$cells[c("sample_id", "donor_id", "condition")])
-g <- cj_gate(sim$cells, c("IFNG", "TNF"), samples, method = "quantile",
-             transform = "none", control = "unstim")
-cj_plot_gate(g)
-}
+\keyword{internal}

@@ -4,15 +4,7 @@
 \alias{cj_call_poly}
 \title{Fast subset-level empirical-Bayes polyfunctionality scores (EB-FS / EB-PFS)}
 \usage{
-cj_call_poly(
-  x,
-  visit = NULL,
-  fdr = 0.01,
-  mirror_fdr = 0.1,
-  min_pos_cells = 5L,
-  tol = 1e-05,
-  maxit = 100L
-)
+cj_call_poly(x, visit = NULL, fdr = 0.01, ...)
 }
 \arguments{
 \item{x}{A \code{cj_data} (or a \code{cj_fit}, whose data is used).}
@@ -22,24 +14,11 @@ visits present in \code{x$contrasts}.}
 
 \item{fdr}{Global Newton q-value threshold for \code{poly_response} (default \code{0.01}).}
 
-\item{mirror_fdr}{Target empirical FDP for \code{mirror_response} (default \code{0.10}).}
-
-\item{min_pos_cells}{Minimum total positive cells (stimulated + control across
-donors) required to fit a Boolean pattern (default \code{5L}).}
-
-\item{tol, maxit}{EM stopping rule passed to the per-subset Beta-Binomial EM.}
+\item{...}{Advanced options: \code{mirror_fdr} (default \code{0.10}), \code{min_pos_cells}
+(\code{5L}), \code{tol} (\code{1e-5}), \code{maxit} (\code{100L}).}
 }
 \value{
-A \code{cj_call_poly} list with:
-\itemize{
-\item \code{scores}: one row per donor and group (\code{poly_FS}, \code{poly_PFS},
-\code{poly_p_response}, \code{poly_fdr}, \code{poly_response}, \code{mirror_pfs_z},
-\code{mirror_tau}, \code{mirror_response}, \code{control_source}).
-\item \code{subsets}: long per-donor, per-pattern table (\code{pattern}, \code{degree}, \code{ns},
-\code{nu}, \code{Ns}, \code{Nu}, \code{gamma}, \code{q_subset}, \code{q_global}, \code{signed_z}).
-\item \code{groups}: one row per group with fit counts and runtime.
-\item \code{excluded}: donors left out due to missing control samples.
-}
+A \code{cj_call_poly} list with \code{scores}, \code{subsets}, \code{groups}, and \code{excluded}.
 }
 \description{
 Fits a fast two-component Beta-Binomial empirical-Bayes mixture
@@ -70,8 +49,8 @@ threshold \eqn{\tau} by mirroring the negative tail
 }
 }
 \examples{
-sim <- cj_simulate_counts(n_donors = 12, markers = c("IFNG", "TNF", "IL2"),
-                          visits = "v1", N = 2000, seed = 1)
+sim <- cj_simulate(n_donors = 12, markers = c("IFNG", "TNF", "IL2"),
+                   visits = "v1", N = 2000, seed = 1)
 pe <- cj_call_poly(sim$data)
 head(pe$scores)
 }

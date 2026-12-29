@@ -185,11 +185,7 @@ gate_flag_text <- function(qc) {
 #' @param cells,markers,samples,control As in [cj_gate()].
 #' @param k Multiplier of the negative-peak spread.
 #' @return A named numeric vector, one cofactor per marker.
-#' @export
-#' @examples
-#' sim <- cj_simulate_cells(n_donors = 6, cells_per_sample = 400, seed = 1)
-#' samples <- unique(sim$cells[c("sample_id", "donor_id", "condition")])
-#' cj_cofactor(sim$cells, c("IFNG", "TNF"), samples, control = "unstim")
+#' @keywords internal
 cj_cofactor <- function(cells, markers, samples, control = "control", k = GATE_COFACTOR_K) {
   stopifnot(is.data.frame(cells), is.data.frame(samples), "sample_id" %in% names(cells),
             is.numeric(k), length(k) == 1L, k > 0)
@@ -237,10 +233,7 @@ cj_cofactor <- function(cells, markers, samples, control = "control", k = GATE_C
 #' @return A list: `cells` (data frame with `sample_id`, `donor_id`, `condition`
 #'   (`"unstim"`/`"stim"`), `batch`, marker columns and `truth_<marker>`) and
 #'   `samples` (the sample table).
-#' @export
-#' @examples
-#' s <- cj_simulate_gate_cells(c("clean", "skewed"), c("A", "B"), seed = 1)
-#' table(s$cells$condition)
+#' @keywords internal
 cj_simulate_gate_cells <- function(profile = "clean", markers = c("A", "B", "C", "D"),
                                    samples_per_batch = 4L, cells_per_sample = 3000L, batches = 1L,
                                    batch_shift = 0, batch_scale = 0, control_pos = NULL,

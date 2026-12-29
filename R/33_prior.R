@@ -24,7 +24,7 @@
 #'   `tau`), `tau_u_sd` (half-normal scale of `tau_u`), `lkj_eta`, `inv_phi_sd`
 #'   (half-normal scale of `inv_phi = 1 / phi`, the Dirichlet-multinomial
 #'   precision's inverse; see [cj_fit()]).
-#' @export
+#' @keywords internal
 cj_default_priors <- function() {
   structure(list(baseline_any_positive = 0.005, alpha_mean = NULL, alpha_sd = 1,
                  beta_sd = 1.5, visit_sd = 1, visit_stim_sd = 1,
@@ -102,12 +102,7 @@ m1_prior_draw <- function(d, pr) {
 #'   structured `mu_s`, as before. The draws of `inv_phi` are in `meta$inv_phi`.
 #' @param seed Integer seed.
 #' @return A `cj_draws` object.
-#' @examples
-#' sim <- cj_simulate_counts(n_donors = 4, seed = 1)
-#' pp <- cj_prior_predict(sim$data, n_draws = 50, seed = 1)
-#' # prior distribution of the control sample's any-positive probability
-#' quantile(1 - pp$p[, 1, 1], c(0.05, 0.5, 0.95))
-#' @export
+#' @keywords internal
 cj_prior_predict <- function(x, n_draws = 200L, priors = list(), donor_effects = TRUE,
                              donor_visit = TRUE, model = c("m1dm", "m1"), seed = 1L) {
   model <- match.arg(model)

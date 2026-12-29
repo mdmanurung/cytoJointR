@@ -4,22 +4,19 @@
 \alias{cj_visit_change}
 \title{Change in net scores between two visits}
 \usage{
-cj_visit_change(x, epsilon, from, to, level = 0.9, max_failure = 0.01)
+cj_visit_change(x, from, to, epsilon = NULL, level = 0.9, ...)
 }
 \arguments{
-\item{x}{A \code{cj_draws} or \code{cj_fit}.}
-
-\item{epsilon}{Named numeric vector, one nonnegative entry per score in
-\code{RMS}, \code{poly_absolute}, \code{poly_marginal}, \code{CPS}, \code{CCS}, \code{breadth},
-\code{marker_magnitude}, on that score's units. There is no default.}
+\item{x}{A \code{cj_draws} or \code{cj_fit} from \code{\link[=cj_fit]{cj_fit()}}.}
 
 \item{from, to}{Visit levels (strings). Change is \code{to} minus \code{from}.}
 
-\item{level}{Probability mass of the credible interval.}
+\item{epsilon}{Optional named numeric vector of practical-equivalence
+thresholds; defaults to \code{REPORT_EPSILON} when \code{NULL}.}
 
-\item{max_failure}{Largest tolerated fraction of failed draws per contrast.
-Above it the summary is withheld and \code{status} says so. Failed draws are
-counted in \code{n_failed} and \code{failure_fraction}, never hidden.}
+\item{level}{Credible-interval probability (default \code{0.9}).}
+
+\item{...}{Advanced options (e.g. \code{max_failure = 0.01}).}
 }
 \value{
 A list with \code{donor} (one row per donor, stimulation, parent
@@ -41,10 +38,8 @@ observed donors only, not a new donor. A draw where any contributing donor
 failed is counted as failed.
 }
 \examples{
-sim <- cj_simulate_counts(n_donors = 4, visits = c("v1", "v2"), seed = 1)
+sim <- cj_simulate(n_donors = 4, visits = c("v1", "v2"), seed = 1)
 d <- cj_fit(sim$data, method = "dirichlet", n_draws = 50, seed = 1)
-eps <- c(RMS = 0.005, poly_absolute = 0.005, poly_marginal = 0.005, CPS = 0.02,
-         CCS = 0.005, breadth = 0.05, marker_magnitude = 0.005)
-vc <- cj_visit_change(d, eps, from = "v1", to = "v2")
+vc <- cj_visit_change(d, from = "v1", to = "v2")
 head(vc$population)
 }

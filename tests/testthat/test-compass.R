@@ -38,7 +38,7 @@ test_that("cj_call_compass runs real COMPASS and returns native results", {
   expect_equal(nrow(cc$filters), 2)
   # The plot helper reaches COMPASS's own heatmap.
   grDevices::pdf(NULL); on.exit(grDevices::dev.off())
-  expect_no_error(cj_plot_compass(cc, row_annotation = "stimulation"))
+  expect_no_error(cytoJointR:::cj_plot_compass(cc, row_annotation = "stimulation"))
 })
 
 # Three visits, one stimulation. D1 lacks the v2 control (v1 and v3 tie), D2 lacks v3,
@@ -83,7 +83,7 @@ test_that("'population' runs a zero control row and labels it", {
     expect_true(all(is.finite(COMPASS::FunctionalityScore(f))))
   }
   grDevices::pdf(NULL); on.exit(grDevices::dev.off())
-  expect_no_error(cj_plot_compass(cc, row_annotation = "control_source"))
+  expect_no_error(cytoJointR:::cj_plot_compass(cc, row_annotation = "control_source"))
 })
 
 test_that("'donor' borrows the nearest other visit, ties to the earlier, and falls back", {

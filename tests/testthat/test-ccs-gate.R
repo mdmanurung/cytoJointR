@@ -42,7 +42,7 @@ test_that("ccs_gate = NULL switches the gate off", {
   sc <- suppressMessages(cj_scores(fit, EPS, ccs_gate = NULL))
   expect_false(anyNA(ccs_rows(sc)$estimate))
   expect_true(all(is.na(sc$reason)))
-  expect_false(anyNA(ccs_rows(cj_score_draws(fit, ccs_gate = NULL))$value))
+  expect_false(anyNA(ccs_rows(cytoJointR:::cj_score_draws(fit, ccs_gate = NULL))$value))
 })
 
 test_that("the CV condition withholds CCS when the control mass is not pinned down", {
@@ -56,11 +56,11 @@ test_that("the CV condition withholds CCS when the control mass is not pinned do
 
 test_that("cj_score_draws and cj_scores_patterns apply the same gate", {
   fit <- stub_fit(polyfunctional_cells = 0L)
-  dr <- cj_score_draws(fit)
-  expect_equal(nrow(dr), nrow(cj_score_draws(fit, ccs_gate = NULL)))
+  dr <- cytoJointR:::cj_score_draws(fit)
+  expect_equal(nrow(dr), nrow(cytoJointR:::cj_score_draws(fit, ccs_gate = NULL)))
   expect_true(all(ccs_rows(dr)$status == "not_estimable" & is.na(ccs_rows(dr)$value)))
   expect_true(all(dr$status[dr$score != "CCS"] == "ok"))
-  pt <- cj_scores_patterns(fit, c("RMS", "CCS"), c(RMS = 0.005, CCS = 0.005))
+  pt <- cytoJointR:::cj_scores_patterns(fit, c("RMS", "CCS"), c(RMS = 0.005, CCS = 0.005))
   expect_true(all(ccs_rows(pt)$status == "not_estimable" & is.na(ccs_rows(pt)$estimate)))
   expect_true(all(pt$status[pt$score == "RMS"] == "ok"))
   expect_match(ccs_rows(pt)$reason, "control polyfunctional cells 0 < 20", fixed = TRUE)
@@ -84,5 +84,5 @@ test_that("a contrast without a control stays unavailable", {
 test_that("a malformed ccs_gate is an error", {
   d <- cytoJointR:::cj_example_draws(n_draws = 10)
   expect_error(cj_scores(d, EPS, ccs_gate = list(min_poly_cells = 20)), "ccs_gate")
-  expect_error(cj_score_draws(d, ccs_gate = 20), "ccs_gate")
+  expect_error(cytoJointR:::cj_score_draws(d, ccs_gate = 20), "ccs_gate")
 })

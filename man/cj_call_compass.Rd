@@ -6,65 +6,28 @@
 \usage{
 cj_call_compass(
   x,
-  category_filter = COMPASS_DEFAULT_FILTER,
-  verbose = FALSE,
   missing_control = c("drop", "donor", "population"),
-  n_runs = 1L,
   diagnostics = FALSE,
-  rhat_max = Inf,
-  ...,
-  markers = NULL,
-  samples = NULL,
-  gate = NULL,
-  transform = NULL,
-  control = "control",
-  gate_args = list()
+  ...
 )
 }
 \arguments{
-\item{x}{A \code{cj_data}, a \code{cj_fit}, or a cell data frame (with \code{samples}).}
-
-\item{category_filter}{COMPASS category filter; the default is COMPASS's own.}
-
-\item{verbose}{Show COMPASS's console output.}
+\item{x}{A \code{cj_data}, a \code{cj_fit}, or a cell data frame (with \code{samples} via \code{...}).}
 
 \item{missing_control}{What to do with a stimulated sample that has no control
-sample at its visit: \code{"drop"}, \code{"donor"} or \code{"population"}. See \emph{Missing
-control samples}.}
+sample at its visit: \code{"drop"} (default), \code{"donor"}, or \code{"population"}.}
 
-\item{n_runs}{Number of COMPASS fits per run group, with seeds \code{seed},
-\code{seed + 1}, ... (\code{seed} defaults to COMPASS's 100). The first fit is the
-one reported in \code{fits} and in the score columns, so \code{n_runs = 1} is the old
-behaviour. With \code{n_runs > 1} the extra fits feed the convergence columns
-described in \emph{Convergence diagnostics} and are then dropped.}
+\item{diagnostics}{Logical; \code{TRUE} runs 5 independent seeds and reports
+convergence columns (\code{unstable_call}, \code{compass_call_unsupported}, R-hat/ESS).}
 
-\item{diagnostics}{\code{TRUE} is \code{n_runs = max(n_runs, 5)}. Five, because an odd number
-of runs never ties on the call.}
-
-\item{rhat_max}{A donor is also \code{unstable_call} when its largest R-hat exceeds
-this. \code{Inf} (default) never flags on R-hat; the usual limit is 1.05.}
-
-\item{...}{Passed to \code{COMPASS::SimpleCOMPASS()}, e.g. \code{iterations},
-\code{replications}, \code{seed}. COMPASS's defaults apply when omitted.}
-
-\item{markers, samples, gate, transform, control}{Used only when \code{x} is a cell
-data frame; see \code{\link[=cj_from_cells]{cj_from_cells()}}.}
-
-\item{gate_args}{List of extra arguments for \code{\link[=cj_gate]{cj_gate()}} when \code{x} is a cell
-data frame without a \code{gate}.}
+\item{...}{Advanced options (\code{category_filter}, \code{verbose}, \code{n_runs},
+\code{rhat_max}, \code{markers}, \code{samples}, \code{gate}, \code{transform}, \code{control},
+\code{gate_args}) and arguments forwarded to \code{COMPASS::SimpleCOMPASS()} (e.g.
+\code{iterations}, \code{replications}, \code{seed}).}
 }
 \value{
-A \code{cj_compass} list with \code{fits} (named list of \code{COMPASSResult}),
-\code{scores} (tidy table with \code{compass_FS}, \code{compass_PFS},
-\code{compass_response_degree1}, \code{compass_response_degree2}, \code{compass_max_gamma},
-\code{compass_call_max_gamma}, \code{control_source},
-\code{control_fallback}, \code{control_shift_check}, and with \code{n_runs > 1} the
-convergence columns), \code{groups} (one
-row per COMPASS run with its status), \code{filters} (what the category filter
-removed per run), \code{excluded} (contrasts left out, with the reason) and
-\code{diagnostics} (\code{NULL}, or with \code{n_runs > 1} a list: \code{n_runs}, \code{seeds},
-\code{summary}). A run group whose extra runs fail keeps its fit and scores, has
-\code{NA} convergence columns, and says so in \code{groups$status}.
+A \code{cj_compass} list with \code{fits}, \code{scores}, \code{groups}, \code{filters},
+\code{excluded}, and \code{diagnostics}.
 }
 \description{
 Runs one \code{COMPASS::SimpleCOMPASS()} per stimulation, visit and parent
@@ -196,9 +159,9 @@ only shows that these runs agree.
 \examples{
 \dontshow{if (requireNamespace("COMPASS", quietly = TRUE)) withAutoprint(\{ # examplesIf}
 \donttest{
-x <- cj_example()
-cc <- cj_call_compass(x, iterations = 200, replications = 2)
-cc$scores
+sim <- cj_simulate(n_donors = 6, seed = 1)
+cc <- cj_call_compass(sim$data, iterations = 200, replications = 2)
+head(cc$scores)
 }
 \dontshow{\}) # examplesIf}
 }

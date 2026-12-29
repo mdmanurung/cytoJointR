@@ -54,7 +54,7 @@ BASELINE_AGREEMENT_LEVELS <- c("both", "pre_existing", "compass_only", "mimosa2_
 #'   `delta`, `mimosa2_p_response`, `mimosa2_fdr`, `mimosa2_response`,
 #'   `control_source` (`"paired"` or `"marginal: ..."`; `NA` for a donor MIMOSA2
 #'   left out), and `agreement` (a factor with the levels above).
-#' @export
+#' @keywords internal
 cj_report_baseline <- function(x, compass = NULL, mimosa2 = NULL, response_threshold = 0.5,
                                compass_args = list(), mimosa2_args = list()) {
   if (inherits(x, "cj_fit")) x <- x$data

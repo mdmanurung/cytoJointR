@@ -17,7 +17,7 @@
 #'
 #' The `display_only` value is for plots only and is not used for inference.
 #' @examples
-#' d <- cj_describe(cj_example())
+#' d <- cj_describe(cj_simulate(n_donors = 4, seed = 1)$data)
 #' head(d$patterns)
 #' d$at_least
 #' @export
@@ -66,9 +66,7 @@ cj_describe <- function(x) {
 #'
 #' Two donors, one visit, markers IFNG and TNF, one stimulation (CMV), each with a control sample.
 #' @return A `cj_data` object.
-#' @examples
-#' cj_example()
-#' @export
+#' @keywords internal
 cj_example <- function() {
   s <- expand.grid(sample_id = c("D1_ctrl", "D1_cmv", "D2_ctrl", "D2_cmv"), IFNG = 0:1, TNF = 0:1,
                    stringsAsFactors = FALSE)
@@ -89,9 +87,7 @@ cj_example <- function() {
 #' @param contrast Optional `contrast_id` whose signed net percent is printed.
 #' @return A ggplot2 object. ComplexHeatmap is not used because the result must
 #'   be a ggplot2 object.
-#' @examples
-#' cj_plot_pattern_heatmap(cj_example(), contrast = "D1_v1_CD4_CMV")
-#' @export
+#' @keywords internal
 cj_plot_pattern_heatmap <- function(x, contrast = NULL) {
   stopifnot(inherits(x, "cj_data"))
   lab <- pattern_labels(x$bits)
@@ -124,9 +120,7 @@ cj_plot_pattern_heatmap <- function(x, contrast = NULL) {
 #' @param type `"exactly"` (patterns of degree d) or `"at_least"` (degree d or more).
 #' @return A ggplot2 object. Contrasts without a control sample have no net
 #'   percent; their number is reported with a message.
-#' @examples
-#' cj_plot_degree_bars(cj_example(), "at_least")
-#' @export
+#' @keywords internal
 cj_plot_degree_bars <- function(x, type = c("exactly", "at_least")) {
   type <- match.arg(type)
   d <- cj_describe(x)[[type]]
@@ -153,10 +147,7 @@ cj_plot_degree_bars <- function(x, type = c("exactly", "at_least")) {
 #' @param max_cells Cells drawn at most; a larger table is randomly thinned with a message.
 #' @param seed Seed for the thinning.
 #' @return A ggplot2 object.
-#' @examples
-#' cells <- data.frame(sample_id = "s", A = c(0, 2, 2, 0, 3), B = c(0, 0, 2, 3, 3))
-#' cj_plot_pattern_scatter(cells, c("A", "B"), c(A = 1, B = 1))
-#' @export
+#' @keywords internal
 cj_plot_pattern_scatter <- function(cells, markers, thresholds, sample_id = NULL, max_cells = 20000L,
                                     seed = 1L) {
   stopifnot(is.data.frame(cells), length(markers) >= 2L, identical(names(thresholds), markers),
@@ -197,7 +188,7 @@ withr_seed <- function(seed, expr) {
 #'   list (donors, visits, stimulations, contrasts without a control sample, N
 #'   range) that prints.
 #' @examples
-#' x <- cj_example()
+#' x <- cj_simulate(n_donors = 4, seed = 1)$data
 #' x
 #' summary(x)
 #' @export

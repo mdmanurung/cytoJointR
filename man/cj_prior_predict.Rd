@@ -42,9 +42,4 @@ and high-degree patterns before fitting. Counts in \code{x} are not used.
 The returned \code{cj_draws} has \code{meta$engine_id = "prior"}. Donor effects are drawn
 for the donors in \code{x}, hence \code{draw_kind = "in_sample_donor_conditional"}.
 }
-\examples{
-sim <- cj_simulate_counts(n_donors = 4, seed = 1)
-pp <- cj_prior_predict(sim$data, n_draws = 50, seed = 1)
-# prior distribution of the control sample's any-positive probability
-quantile(1 - pp$p[, 1, 1], c(0.05, 0.5, 0.95))
-}
+\keyword{internal}

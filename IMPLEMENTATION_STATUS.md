@@ -15,8 +15,9 @@ Test files are in `tests/testthat/`.
 | NEWS.md, pkgdown config, stability contract | DONE | `NEWS.md` (1.0.0), `_pkgdown.yml`, `README.md`, `?cytoJointR` |
 | GitHub Actions check | DONE | `.github/workflows/R-CMD-check.yaml` (dual no-Stan + Stan jobs) |
 | Stan models in `inst/stan/`, compiled by cmdstanr (optional) | DONE | `inst/stan/m1.stan`, `test-model-*.R`, 100-rep SBC (`runs/2026-12-27_sbc-m1dm/`) |
-| `cj_from_gatingset()` | DONE | verified in `tests/testthat/test-input.R` |
-| `cj_mimosa()` (`"drop"` only) & `cj_mimosa2()` (`"drop"`, `"marginal"`) | DONE / WITHHELD | `"borrow"` withheld from v1.0.0 after tripping ADR 0005 dev stop rule |
+| Public API (12 exports + S3 `plot()`) | DONE | `cj_read_fcs`, `cj_data`, `cj_gate`, `cj_describe`, `cj_fit`, `cj_scores`, `cj_visit_change`, `cj_call_poly`, `cj_call_mimosa2`, `cj_call_compass`, `cj_report`, `cj_simulate` + S3 `plot()` (`R/90_public_api.R`, `test-e2e.R`) |
+| `cj_call_poly()` & multi-subset `cj_call_mimosa2()` | DONE | pure-MIT subset Beta-Binomial EM + mirrored-negative null (`test-poly-eb.R`, `test-mimosa2.R`) |
+| `cj_call_mimosa2()` (`"drop"`, `"marginal"`) | DONE / WITHHELD | `"borrow"` withheld from v1.0.0 after tripping ADR 0005 dev stop rule |
 
 ## In v0.1
 
@@ -56,16 +57,12 @@ Test files are in `tests/testthat/`.
 | 6 | ComplexHeatmap output | PARTIAL | plots are ggplot2; ComplexHeatmap is only a Suggests entry and is not used |
 | - | Pilot benchmark | PARTIAL | 13 of 21 scenarios x 30 seeds run; see "Pilot results" below |
 
-## Known blockers
+## Known limitations (v1.0.0)
 
-* `cj_from_gatingset()` has never run. flowWorkspace segfaults on the
-  development host, even after its dependency chain was rebuilt from source.
-* The polyICSFlow adapter is tested only on a hand-built table, and
-  `cj_run_polyicsflow()` has not run through the installed package.
-* openCyto cannot be loaded on the development host, so the `mindensity` gate is untested.
-* CI has never run because the repository has no remote.
-* The default priors in `cj_default_priors()` are illustrative smoke-test
-  values, not validated.
+* `GatingSet` ingestion in `cj_data()` is unverified on the development host because `flowWorkspace` segfaults there; export counts or event tables and pass them to `cj_data()`.
+* `polyICSFlow` `MarkerComb` ingestion in `cj_data()` is tested on a hand-built table in CI (and locally against `polyICSFlow 0.99.4`).
+* `cj_gate(method = "mindensity")` via `openCyto` is verified locally (`CJ_TEST_OPENCYTO=true`) and skipped in CI where `openCyto` is not installed.
+* `CCS` is marked experimental (`experimental = TRUE`) because no model achieved nominal 90% coverage under marker-specific donor heterogeneity; `missing_control = "borrow"` is withheld per ADR 0005.
 
 ## Pilot results (2026-11-02)
 

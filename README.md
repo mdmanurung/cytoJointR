@@ -102,6 +102,24 @@ covered it under donor heterogeneity (coverage 0.27 to 0.39 of nominal 0.90 in g
 do not treat `CCS` intervals or signs as calibrated. See
 `vignette("glossary", package = "cytoJointR")` for all score definitions.
 
+## Comparison with existing packages
+
+Summary across capabilities and benchmarks in [cytoJointR-reproducibility](https://github.com/mdmanurung/cytoJointR-reproducibility) (`runs/2026-12-27_head-to-head/README.md`, `runs/2026-11-04_mimosa2-parity/README.md`, `scripts/118_prototype-beat-compass-mimosa2.R`). *Caveat:* RV144 numbers use all 262 donors (226 vaccine, 36 placebo; includes frozen test split).
+
+| Feature / Metric | **`cytoJointR`** (MIT) | **`COMPASS`** (Bioc) | **`MIMOSA`** (Bioc) | **`MIMOSA2`** (GitHub, GPL-3) | **`polyICSFlow`** (Bioc) | **`SPICE` / Funky Cells** |
+|---|---|---|---|---|---|---|
+| **Statistical core** | Subset Beta-Binomial EM (`cj_call_poly`), EB/Stan hierarchical (`cj_fit`), MIT `MIMOSA2` | Bayesian hierarchical MCMC on $2^J$ subsets | Beta-Binomial mixture (1 subset) | 11-component Beta-Binomial EM (1 subset) | Descriptive Boolean enumeration | Permutation tests / Polyfunctionality Index |
+| **Exact $2^J$ Boolean subsets** | **Yes** (single- & multi-visit) | Yes (single-visit) | No (collapsed) | No (collapsed) | Yes (descriptive) | Yes (descriptive) |
+| **Multi-visit / baseline adjustment** | **Yes** (`cj_visit_change()`, `cj_call_mimosa2(positive="all")`, `cj_report_baseline()`) | No (1 stim × 1 visit; calls pre-existing as positive) | No (1 visit) | Yes (2 visits, collapsed subset only) | No | Group-level only |
+| **Signed, unclipped net magnitudes + CIs** | **Yes** (`RMS`, `CPS`, `breadth`, `marker_magnitude`; never clipped) | No (unsigned FS/PFS) | No (binary call) | No (binary call) | No (**clipped at 0** → biases means upward) | No (clipped via Pestle) |
+| **Continuous fluorescence (FI)** | **Yes** (`NICR`, `Poly-NICR`, `FIS`, freq-vs-intensity split) | No (binary gates) | No | No | No | No |
+| **Missing-control handling** | **Yes** (`"marginal"` 24/24 held-out cells; `control_source` provenance; `N=0` → `NA`) | Drops or uncalibrated fallback | Drops | Crashes on missing control | Drops / `NA` | Manual |
+| **RV144 AUC / Placebo FPR** *(226v/36p)* | **`0.977`** / **`22.2%`** (`cj_call_poly`); `c0eb CPS`: `0.841` / `19.4%` | `0.975` / **`86.1%`** (`max_gamma>0.5`) or `0%` (`TPR 13.3%`, `Resp1`) | — | *(single-visit N/A)* | `0.834` / **`100%`** (`36/36`) | — |
+| **TB_s / TB_u / SimpleCOMPASS AUC** | `0.962` (`mirror`) / `0.836` / **`0.845`** (`c0eb`) | **`0.987`** / **`0.847`** / `0.673` | — | *(single-visit N/A)* | `0.717` / `0.631` / **`0.873`** | — |
+| **Multi-visit polyfunctional boost** *(sim)* | **AUC `1.000`, TPR `1.000`, `0%` pre-existing FPR** | AUC `0.650`, **`100%` pre-existing FPR** | — | AUC `0.862`, **TPR `0.100`** (collapsed) | — | — |
+| **Runtime (RV144 / MIMOSA2 sim)** | **7.3 s** (`cj_call_poly`, **247× faster** than COMPASS); **2.8–4.1 s** (`cj_call_mimosa2`) | 1,811 s (**30 min**) | Fast (<1 s) | 17–122 s (**6–30× slower**) | 0.06 s | Manual GUI |
+| **Install / Ecosystem** | Pure R + optional `cmdstanr`/`COMPASS` (MIT) | Bioconductor C++ (Artistic-2.0) | Bioconductor (Artistic-2.0/MIT) | GitHub-only, unpublished (**GPL-3**) | Bioconductor (`flowCore`/`openCyto`) | Standalone Java / Excel |
+
 ## Real-data results and limitations
 
 COMPASS outperforms the default `m1dm` for responder classification on RV144 and TB.

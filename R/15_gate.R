@@ -1,15 +1,14 @@
-# Pooled-control gating for the adoption API. One threshold per marker, found on
-# all control (unstimulated) events pooled, on an explicitly stated transform.
-# The result feeds cj_from_cells(). Vocabulary follows GLOSSARY.md.
+# Control-based gating: pooled or per-batch threshold per marker, label-free
+# asinh cofactor estimation, QC flags, and density plotting.
 
-# Every optional-package check goes through here, so tests can mock it. (Loading
-# openCyto aborts R on some hosts because it pulls in flowWorkspace.)
 has_pkg <- function(pkg) requireNamespace(pkg, quietly = TRUE)
 
-GATE_METHODS <- c("tail", "mindensity", "quantile", "manual", "auto")
+GATE_METHODS <- c("tail", "mindensity", "quantile", "manual")
+GATE_COFACTOR_K <- 3
+GATE_QC <- c(max_control_pos = 0.01, tail_density = 0.05, batch_spread = 1)
 
-# Named character vector marker name -> data-frame column. Unnamed means the
-# column name is the marker name.
+`%||%` <- function(a, b) if (is.null(a)) b else a
+
 gate_markers <- function(markers) {
   if (!is.character(markers) || !length(markers)) stop("markers must be a character vector", call. = FALSE)
   if (is.null(names(markers))) names(markers) <- markers
@@ -18,8 +17,6 @@ gate_markers <- function(markers) {
   markers
 }
 
-# The transform is never assumed. "none" declares that cells are already on the
-# analysis scale; "asinh" needs its cofactor; a function is used as given.
 gate_transform <- function(transform, cofactor = NULL) {
   if (is.null(transform))
     stop("transform is required. Use transform = \"none\" if the cells are already transformed, ",
@@ -42,16 +39,12 @@ gate_transform <- function(transform, cofactor = NULL) {
   stop("transform must be \"none\", \"asinh\" or a function", call. = FALSE)
 }
 
-`%||%` <- function(a, b) if (is.null(a)) b else a
-
-# Samples whose condition is one of the control labels become "control".
 recode_control <- function(samples, control) {
   samples$condition <- as.character(samples$condition)
   samples$condition[samples$condition %in% control] <- CONTROL_CONDITION
   samples
 }
 
-# Transformed marker matrix (events x markers), columns named by marker.
 gate_matrix <- function(cells, markers, transform) {
   if (length(miss <- setdiff(markers, names(cells))))
     stop("cells lacks column(s): ", paste(miss, collapse = ", "), call. = FALSE)
@@ -69,16 +62,22 @@ gate_matrix <- function(cells, markers, transform) {
   X
 }
 
-# Tail gate on a pooled control sample: the main peak is the negative
-# population; its spread is estimated from the half below the mode (mirrored,
-# so positive events in the upper tail do not inflate it); the cutoff sits
-# qnorm(1 - tail_p) spreads above the mode.
+# Mode and lower-half RMS spread of the negative peak.
+gate_peak <- function(x) {
+  d <- stats::density(x)
+  m <- d$x[which.max(d$y)]
+  low <- x[x <= m]
+  if (length(low) < 10L) stop("too few control events below the density mode to estimate the spread", call. = FALSE)
+  s <- sqrt(mean((low - m)^2))
+  if (!is.finite(s) || s <= 0) stop("the control events have no spread below the mode", call. = FALSE)
+  c(mode = m, spread = s)
+}
+
 gate_cut_tail <- function(x, tail_p) {
   pk <- gate_peak(x)
   pk[["mode"]] + stats::qnorm(1 - tail_p) * pk[["spread"]]
 }
 
-# openCyto::gate_mindensity() on one pooled channel; returns the cut point.
 gate_cut_mindensity <- function(x, marker, ...) {
   fn <- getExportedValue("openCyto", "gate_mindensity")
   fr <- flowCore::flowFrame(matrix(x, ncol = 1L, dimnames = list(NULL, marker)))
@@ -86,125 +85,143 @@ gate_cut_mindensity <- function(x, marker, ...) {
   as.numeric(unname(g@min)[1L])
 }
 
-#' Gate cytokines with one pooled threshold per marker
+gate_cut <- function(eff, x, marker, probs, tail_p, ...) {
+  switch(eff,
+    tail = gate_cut_tail(x, tail_p),
+    quantile = stats::quantile(x, probs, names = FALSE),
+    mindensity = gate_cut_mindensity(x, marker, ...))
+}
+
+# Scale-free asinh cofactor from lower-90% negative-peak width.
+gate_cofactor <- function(x, k = GATE_COFACTOR_K) {
+  x <- x[is.finite(x)]
+  if (length(x) > 2e5) x <- x[round(seq(1, length(x), length.out = 2e5))]
+  core <- x[x <= stats::quantile(x, 0.9, names = FALSE)]
+  k * gate_peak(core)[["spread"]]
+}
+
+gate_cofactor_marker <- function(marker, x, k = GATE_COFACTOR_K) {
+  tryCatch(gate_cofactor(as.numeric(x), k),
+           error = function(e) stop("cofactor for marker ", marker, ": ", conditionMessage(e), call. = FALSE))
+}
+
+gate_batch_map <- function(samples, by) {
+  if (!is.character(by) || length(by) != 1L || !by %in% names(samples))
+    stop("by must be the name of one column of samples", call. = FALSE)
+  stats::setNames(as.character(samples[[by]]), as.character(samples$sample_id))
+}
+
+gate_batch_cuts <- function(X, bev, all_batches, pooled, eff, min_events, probs, tail_p, ...) {
+  mk <- colnames(X)
+  dn <- list(all_batches, mk)
+  cut <- tailcut <- spread <- matrix(NA_real_, length(all_batches), length(mk), dimnames = dn)
+  n <- as.integer(table(factor(bev, all_batches)))
+  names(n) <- all_batches
+  ok <- all_batches[n >= min_events]
+  for (b in all_batches) {
+    use <- b %in% ok
+    for (m in mk) {
+      cut[b, m] <- if (use) gate_cut(eff[[m]], X[bev == b, m], m, probs, tail_p, ...) else pooled[[m]]
+      if (use) {
+        tailcut[b, m] <- tryCatch(gate_cut_tail(X[bev == b, m], tail_p), error = function(e) NA_real_)
+        spread[b, m] <- tryCatch(gate_peak(X[bev == b, m])[["spread"]], error = function(e) NA_real_)
+      }
+    }
+  }
+  list(cut = cut, tailcut = tailcut, spread = spread, n = n, ok = ok)
+}
+
+gate_qc <- function(X, cut_ev, tailcut_ev, batch, qc, fallback = character()) {
+  na_row <- function(m) data.frame(
+    marker = m, cut_density_ratio = NA_real_, pct_control_pos = NA_real_,
+    pct_control_pos_tailrule = NA_real_, batch_cut_spread = NA_real_, cut_in_broad_tail = NA,
+    high_control_positive = NA, batch_cut_spread_flag = NA, batch_without_control = length(fallback) > 0L,
+    batch_fallback = paste(fallback, collapse = ","), stringsAsFactors = FALSE)
+  rows <- lapply(colnames(X), function(m) {
+    if (nrow(X) < 2L) return(na_row(m))
+    tryCatch(gate_qc_marker(X, m, cut_ev, tailcut_ev, batch, qc, fallback), error = function(e) na_row(m))
+  })
+  do.call(rbind, rows)
+}
+
+gate_qc_marker <- function(X, m, cut_ev, tailcut_ev, batch, qc, fallback) {
+  xc <- X[, m] - cut_ev[, m]
+  if (length(xc) > 2e5) xc <- xc[round(seq(1, length(xc), length.out = 2e5))]
+  d <- stats::density(xc)
+  dens <- stats::approx(d$x, d$y, xout = 0, rule = 2)$y / max(d$y)
+  if (0 < min(d$x) || 0 > max(d$x)) dens <- 0
+  pos_tail <- if (anyNA(tailcut_ev[, m])) NA_real_ else mean(X[, m] > tailcut_ev[, m])
+  spread <- NA_real_
+  if (!is.null(batch)) {
+    cuts <- batch$cut[batch$ok, m]
+    sp <- stats::median(batch$spread[batch$ok, m], na.rm = TRUE)
+    spread <- if (length(cuts) > 1L && is.finite(sp)) (max(cuts) - min(cuts)) / sp else NA_real_
+  }
+  data.frame(
+    marker = m, cut_density_ratio = dens, pct_control_pos = 100 * mean(X[, m] > cut_ev[, m]),
+    pct_control_pos_tailrule = 100 * pos_tail, batch_cut_spread = spread,
+    cut_in_broad_tail = dens > qc[["tail_density"]],
+    high_control_positive = isTRUE(pos_tail > qc[["max_control_pos"]]),
+    batch_cut_spread_flag = isTRUE(spread > qc[["batch_spread"]]),
+    batch_without_control = length(fallback) > 0L, batch_fallback = paste(fallback, collapse = ","),
+    stringsAsFactors = FALSE)
+}
+
+gate_flag_text <- function(qc) {
+  f <- cbind(cut_in_broad_tail = qc$cut_in_broad_tail, high_control_positive = qc$high_control_positive,
+             batch_cut_spread = qc$batch_cut_spread_flag, batch_without_control = qc$batch_without_control)
+  f[is.na(f)] <- FALSE
+  vapply(seq_len(nrow(f)), function(i) paste(colnames(f)[f[i, ]], collapse = ", "), "")
+}
+
+#' Gate cytokines with one pooled or per-batch threshold per marker
 #'
 #' Finds one positivity threshold per marker on all control (unstimulated)
-#' events pooled across donors, visits and samples, or one per batch with
-#' `by`. The threshold is on the transformed scale, and the transform must be
-#' stated.
+#' events pooled across donors, visits and samples, or one per batch with `by`.
+#' The threshold is on the transformed scale, and the transform must be stated.
 #'
 #' @details
 #' Methods:
-#' * `"tail"` (default): the main peak of the pooled control density is the
-#'   negative population. Its spread is the root mean square of the events below
-#'   the mode about the mode, and the threshold is `mode + qnorm(1 - tail_p) *
-#'   spread`. This is the idea of the openCyto/flowDensity "tailgate" for
-#'   cytokines. It runs in base R. (The `gate_tail()` function of older openCyto
-#'   releases is not in current openCyto, so nothing is called there.) It assumes
-#'   a symmetric negative peak; with a heavy upper tail the cut falls inside the tail.
-#' * `"mindensity"`: `openCyto::gate_mindensity()` on the pooled control events,
-#'   with `...` passed on. It needs openCyto and flowCore. Without openCyto the
-#'   call warns and falls back to `"quantile"`; `method_used` records it. A
-#'   valley gate only works when the pooled control has a visible positive mode.
-#' * `"quantile"`: the `probs` quantile of the pooled control events (default
-#'   0.999).
-#' * `"manual"`: the named threshold vector in `thresholds`, on the transformed
-#'   scale. It is also used when only `thresholds` is given.
-#' * `"auto"`: per marker, `"tail"` or `"quantile"`, chosen from the shape of the
-#'   pooled control distribution alone (see below). `method_used` and `$auto`
-#'   record the choice. **Experimental.** It helps in simulation when the negative
-#'   peak has a heavy upper tail, but the held-out comparison with expert gates did
-#'   not support it (see the `from-cells` vignette): it lowered agreement on the
-#'   markers where it switched. Use the `$auto` table as a diagnostic, and prefer
-#'   `"tail"` with `by` and `cofactor = "auto"`.
+#' * `"tail"` (default): takes the main peak of the pooled control density as
+#'   the negative population, estimates spread from events below the mode, and
+#'   sets the threshold at `mode + qnorm(1 - tail_p) * spread`.
+#' * `"mindensity"`: calls `openCyto::gate_mindensity()` on the pooled control
+#'   events (falls back to `"quantile"` with a warning when `openCyto` is absent).
+#' * `"quantile"`: uses the `probs` quantile of pooled control events (default `0.999`).
+#' * `"manual"`: uses the named numeric `thresholds` vector on the transformed scale.
 #'
-#' **The automatic rule.** The tail rule extrapolates a Gaussian from the lower
-#' half of the negative peak. The statistic is the *tail ratio*: the distance
-#' from the mode to the 99th percentile of the control events, divided by
-#' `qnorm(0.99)` times the one-sided spread. It is about 1 for a symmetric peak and
-#' grows when the upper tail is heavier than the lower half, whether from a skewed
-#' negative population or from weakly positive events in the control. A marker
-#' with a tail ratio above 1.5 gets the `probs` quantile (the tail extrapolation
-#' is contradicted by the data), unless more than 3% of the control events lie
-#' above the tail cut. That much is more likely a positive population than a
-#' negative tail, the quantile would sit inside it, and the tail cut is kept, with
-#' the reason in `$auto`. (3% is where, in simulation, the quantile stops beating
-#' the tail cut.) Any other marker gets the tail cut. The 1.5 is
-#' above the 99th percentile of the Gaussian null at 1000 or more events (1.46 at
-#' 1000, 1.33 at 2000, 1.13 at 1e5 events, simulated), so a clean marker keeps the
-#' tail cut. With fewer than 1000 control events for a marker the tail cut is
-#' kept, with the reason in `$auto`. The constants were fixed from this null and
-#' from simulated mixtures with clean and heavy tails, before any comparison with
-#' expert gates; the simulator is [cj_simulate_gate_cells()]. The rule reads control events only. It does not handle a
-#' control with a distinct positive mode (use `"mindensity"` there; the
-#' `high_control_positive` flag warns).
+#' **Batches.** With `by`, one threshold is estimated per batch on that batch's
+#' control events; batches below `min_batch_events` fall back to the pooled cut
+#' with a warning. When passed to [cj_data()], each batch's events are shifted
+#' by its batch cut minus the pooled cut so one reference threshold applies.
 #'
-#' **Batches.** With `by`, the cut of every batch is found on that batch's
-#' control events, with the same method, and applied to that batch's samples.
-#' `thresholds` stays the pooled cut, the reference level; [cj_from_cells()]
-#' shifts each event by its batch's cut minus the pooled cut, so downstream
-#' code still compares one value with one threshold. A batch with fewer than
-#' `min_batch_events` control events, or none, takes the pooled cut and the call
-#' warns. For `"auto"`, the shape is judged on control events centred on each
-#' batch's mode, so batch offsets do not look like a heavy tail.
-#'
-#' **QC flags** (`$qc`, shown by `print()` and [cj_plot_gate()]), from control
-#' events only. Limits are in `qc_thresholds`.
-#' * `cut_in_broad_tail`: the control density at the cut is above 5% of the peak
-#'   density (a clean cut 3.09 spreads above the mode sits near 1%).
-#' * `high_control_positive`: more than 1% of the control events lie above the
-#'   tail-rule cut. A clean control has 0.1% by construction. Unstimulated
-#'   cytokine-positive events, or a heavy negative tail, exceed this. (The
-#'   percentage above the cut actually used is also in `$qc`; for a quantile cut
-#'   it is fixed near `100 * (1 - probs)`.)
-#' * `batch_without_control`: with `by`, a batch (or a sample with an `NA` batch) had no
-#'   usable batch cut (too few control events, or none) and uses the pooled cut. It is
-#'   listed in `$qc$batch_fallback`. `batch_cut_spread` cannot judge such a batch.
-#' * `batch_cut_spread`: with `by`, the range of the batch cuts is more than one
-#'   negative-peak spread. The batches then disagree about where the negative
-#'   population ends, so a pooled cut would be wrong for some of them.
-#'
-#' With fewer than 2 control events (a `"manual"` gate needs none) the QC numbers are
-#' `NA`, no flag is raised and a note says so. A control sample with an `NA` batch is an
-#' error; a stimulated sample with an `NA` batch warns and takes the pooled cut.
-#'
-#' All control events are pooled within a batch (or entirely, without `by`). The
-#' gate depends on the control events only, never on stimulated ones.
-#' Events are assumed to be already inside the parent population (for example
-#' live CD4 T cells) and quality controlled.
+#' **QC flags** (`$qc`, printed and shown by `plot()`): `cut_in_broad_tail`,
+#' `high_control_positive`, `batch_without_control`, and `batch_cut_spread`.
+#' Limits can be overridden via `qc_thresholds`.
 #'
 #' @param cells Data frame, one row per event, with `sample_id` and one
 #'   fluorescence column per marker.
 #' @param markers Marker names mapped to data-frame columns: a named character
 #'   vector (`c(IFNG = "BV786-A")`) or, if unnamed, the column names.
-#' @param samples Sample table with `sample_id` and `condition`, as in
-#'   [cj_from_counts()]; plus the `by` column if used.
-#' @param method One of `"tail"`, `"mindensity"`, `"quantile"`, `"manual"`, `"auto"`.
+#' @param samples Sample table with `sample_id` and `condition`, plus the `by`
+#'   column when used.
+#' @param method One of `"tail"`, `"mindensity"`, `"quantile"`, `"manual"`.
 #' @param thresholds For `"manual"`: named numeric vector (one value per marker)
 #'   on the transformed scale.
-#' @param transform Required. `"none"` (cells already transformed), `"asinh"`
-#'   (with `cofactor`), or a one-argument function. There is no default.
-#' @param cofactor Positive number for `transform = "asinh"`: `asinh(x / cofactor)`.
-#'   A vector named by marker gives one cofactor per marker. `"auto"` takes it
-#'   from the width of the negative peak of the raw control events ([cj_cofactor()]).
-#' @param control Values of `samples$condition` that mean unstimulated. They
-#'   are recoded to `"control"` in [cj_from_cells()].
-#' @param probs Quantile for `"quantile"`.
-#' @param tail_p One-sided tail probability for `"tail"`; 0.001 puts the cut
-#'   3.09 spreads above the mode.
-#' @param by `NULL` (default, one pooled gate) or the name of a `samples` column
-#'   (for example a staining batch or screen). Not used with `"manual"`.
-#' @param min_batch_events Minimum control events per batch (default 1000).
-#' @param qc_thresholds Named numeric vector overriding any of
-#'   `max_control_pos` (0.01), `tail_density` (0.05) and `batch_spread` (1).
-#' @param ... Passed to `openCyto::gate_mindensity()` for `"mindensity"`.
-#' @return A `cj_gate` list: `thresholds` (named, transformed scale), `markers`,
-#'   `method`, `method_used` (per marker), `transform` (`fn` and `label`),
-#'   `control`, `n_control` (events used), `control_values` (the pooled control
-#'   events, transformed), `notes`, `qc` (one row per marker: flags and the
-#'   numbers behind them), `auto` (tail ratio and choice per marker, for
-#'   `"auto"`), and for `by`: `by`, `batch_thresholds` (batch by marker),
-#'   `batch_of_sample`, `batch_n_control`, `control_batch`. Draw it with [cj_plot_gate()].
+#' @param transform Required. `"none"` (already transformed), `"asinh"` (with
+#'   `cofactor`), or a one-argument function.
+#' @param cofactor Positive number (or named per-marker vector) for
+#'   `transform = "asinh"`, or `"auto"` to set each marker's cofactor to 3x its
+#'   raw negative-peak spread.
+#' @param control Values of `samples$condition` identifying unstimulated controls.
+#' @param probs Quantile for `"quantile"` (default `0.999`).
+#' @param tail_p One-sided tail probability for `"tail"` (default `0.001`).
+#' @param by Optional `samples` column name for per-batch gating (not used with `"manual"`).
+#' @param min_batch_events Minimum control events per batch (default `1000L`).
+#' @param qc_thresholds Named numeric vector overriding `max_control_pos` (`0.01`),
+#'   `tail_density` (`0.05`), or `batch_spread` (`1`).
+#' @param ... Passed to `openCyto::gate_mindensity()` when `method = "mindensity"`.
+#' @return A `cj_gate` list (inspect with `print()` and `plot()`).
 #' @export
 #' @examples
 #' sim <- cj_simulate(n_donors = 6, type = "cells", cells_per_sample = 400, seed = 1)
@@ -213,7 +230,7 @@ gate_cut_mindensity <- function(x, marker, ...) {
 #'              transform = "none", control = "unstim")
 #' g
 #' plot(g)
-cj_gate <- function(cells, markers, samples, method = c("tail", "mindensity", "quantile", "manual", "auto"),
+cj_gate <- function(cells, markers, samples, method = c("tail", "mindensity", "quantile", "manual"),
                     thresholds = NULL, transform = NULL, cofactor = NULL, control = "control",
                     probs = 0.999, tail_p = 0.001, by = NULL, min_batch_events = 1000L,
                     qc_thresholds = NULL, ...) {
@@ -246,20 +263,18 @@ cj_gate <- function(cells, markers, samples, method = c("tail", "mindensity", "q
   notes <- character()
   bmap <- bev <- NULL
   if (!is.null(by)) {
-    # Only samples that have events are mapped: a sample absent from `cells` may have an NA batch.
     bmap <- gate_batch_map(samples[as.character(samples$sample_id) %in% as.character(cells$sample_id), , drop = FALSE], by)
     if (!all(as.character(cells$sample_id) %in% names(bmap))) stop("cells has sample_id not in samples", call. = FALSE)
     bev <- unname(bmap[as.character(cells$sample_id[is_ctrl])])
     if (anyNA(bev))
       stop("control sample(s) with no batch (NA in samples$", by, "): ",
            paste(unique(as.character(cells$sample_id[is_ctrl])[is.na(bev)]), collapse = ", "), call. = FALSE)
-    # A stimulated sample with an NA batch has no batch cut to use: it takes the pooled cut, with a warning.
     na_samples <- names(bmap)[is.na(bmap)]
     if (length(na_samples))
       warning(length(na_samples), " sample(s) have no batch (NA in samples$", by, ") and use the pooled cut: ",
               paste(utils::head(na_samples, 5), collapse = ", "), call. = FALSE)
   }
-  auto <- batch <- NULL
+  batch <- NULL
 
   if (method == "manual") {
     if (!is.numeric(thresholds) || is.null(names(thresholds)) ||
@@ -276,38 +291,25 @@ cj_gate <- function(cells, markers, samples, method = c("tail", "mindensity", "q
               call. = FALSE)
       notes <- "mindensity requested but openCyto/flowCore missing: quantile used"
       eff <- setNames(rep("quantile", ncol(X)), colnames(X))
-    } else if (method == "auto") {
-      xc <- X
-      if (!is.null(bev)) {
-        enough <- bev %in% names(which(table(bev) >= min_batch_events))
-        if (any(enough)) {
-          xc <- X[enough, , drop = FALSE]
-          for (b in unique(bev[enough])) {
-            i <- bev[enough] == b
-            xc[i, ] <- sweep(xc[i, , drop = FALSE], 2L, apply(xc[i, , drop = FALSE], 2L, function(v)
-              gate_peak(v)[["mode"]]))
-          }
-        }
-      }
-      auto <- gate_auto_choose(xc, tail_p)
-      eff <- setNames(auto$choice, auto$marker)
-    } else eff <- setNames(rep(method, ncol(X)), colnames(X))
+    } else {
+      eff <- setNames(rep(method, ncol(X)), colnames(X))
+    }
     th <- vapply(names(markers), function(m) gate_cut(eff[[m]], X[, m], m, probs, tail_p, ...), numeric(1))
     used <- eff[names(th)]
     if (!is.null(bev)) {
       all_b <- sort(unique(stats::na.omit(unname(bmap))))
       batch <- gate_batch_cuts(X, bev, all_b, th, eff, min_batch_events, probs, tail_p, ...)
       few <- all_b[!all_b %in% batch$ok]
-      if (length(few))
+      if (length(few)) {
         warning(length(few), " batch(es) have fewer than ", min_batch_events, " control events (",
                 paste0(few, ": ", batch$n[few], collapse = ", "), "); they use the pooled cut",
                 call. = FALSE)
-      if (length(few)) notes <- c(notes, paste0("batches on the pooled cut (too few control events): ",
-                                                 paste(few, collapse = ", ")))
+        notes <- c(notes, paste0("batches on the pooled cut (too few control events): ",
+                                 paste(few, collapse = ", ")))
+      }
     }
   }
 
-  # QC flags: cut and tail-rule cut that apply to each control event.
   cut_ev <- matrix(rep(th, each = nrow(X)), nrow(X), length(th), dimnames = list(NULL, names(th)))
   if (nrow(X) < 2L) notes <- c(notes, "fewer than 2 control events: QC flags not computed")
   tail_pooled <- vapply(names(markers), function(m)
@@ -324,7 +326,7 @@ cj_gate <- function(cells, markers, samples, method = c("tail", "mindensity", "q
   qcdf$flags <- gate_flag_text(qcdf)
   out <- list(thresholds = th, markers = markers, method = method, method_used = used,
               transform = tr, control = control, n_control = nrow(X), control_values = X,
-              notes = notes, qc = qcdf, auto = auto, qc_thresholds = qc)
+              notes = notes, qc = qcdf, qc_thresholds = qc)
   if (!is.null(batch)) {
     out$by <- by
     out$batch_thresholds <- batch$cut[, names(th), drop = FALSE]
@@ -357,18 +359,6 @@ print.cj_gate <- function(x, ...) {
   invisible(x)
 }
 
-#' Plot the pooled control density with its threshold
-#'
-#' One panel per marker: the density of the pooled control events on the
-#' transformed scale and a vertical line at the threshold. Dashed lines are the
-#' per-batch cuts of a gate made with `by`. The panel title lists the method and
-#' any QC flag (`cut_in_broad_tail`, `high_control_positive`,
-#' `batch_cut_spread`). Check every panel before using the gate; a threshold
-#' inside the negative peak or far from the tail is a gating error.
-#'
-#' @param gate A `cj_gate`.
-#' @return A ggplot2 object.
-#' @keywords internal
 cj_plot_gate <- function(gate) {
   stopifnot(inherits(gate, "cj_gate"))
   X <- gate$control_values

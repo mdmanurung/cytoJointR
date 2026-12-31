@@ -10,9 +10,8 @@ Description: Donor-paired Bayesian and empirical-Bayes inference on
     scores (magnitude, polyfunctionality, breadth) and fluorescence-intensity
     decompositions from aligned draws. Includes fast subset-level
     empirical-Bayes polyfunctionality calling with mirrored-negative null
-    calibration, a descriptive layer, an adapter to 'COMPASS', and native MIT
-    implementations of baseline-adjusted MIMOSA2 (single-subset and
-    multi-subset) and MIMOSA-like single-visit positivity models.
+    calibration, a descriptive layer, an adapter to 'COMPASS', and a native
+    MIT implementation of baseline-adjusted multi-subset MIMOSA2.
 URL: https://github.com/mdmanurung/cytoJointR
 BugReports: https://github.com/mdmanurung/cytoJointR/issues
 License: MIT + file LICENSE
@@ -28,7 +27,6 @@ Suggests:
     cmdstanr (>= 0.8.0),
     COMPASS,
     flowCore,
-    flowWorkspace,
     flowWorkspaceData,
     knitr,
     openCyto,

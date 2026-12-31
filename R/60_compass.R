@@ -1,11 +1,12 @@
-# Adapter to the real COMPASS package (docs/adr/0001). Native COMPASSResult
-# objects are returned untouched; COMPASS FS/PFS/response probabilities are
-# COMPASS quantities, not cytoJointR sign probabilities.
+# COMPASS adapter and multi-run convergence diagnostics.
+# Native COMPASSResult objects are returned untouched in $fits.
 
-# COMPASS default category filter (COMPASS::COMPASS), applied to stimulated counts.
 COMPASS_DEFAULT_FILTER <- function(x) colSums(x > 5) > 2
+COMPASS_SHIFT_ALPHA <- 0.01
+COMPASS_SHIFT_FOLD <- 1.25
+COMPASS_GAMMA_CALL <- 0.5
+COMPASS_DIAG_MIN_RUNS <- 5L
 
-# "IFNG&!TNF&IL2": COMPASS's own pattern-name format, markers in bits order.
 compass_pattern_names <- function(bits) {
   apply(bits, 1L, function(b) paste0(ifelse(b == 1L, "", "!"), colnames(bits), collapse = "&"))
 }
@@ -15,14 +16,6 @@ compass_require <- function() {
     stop("The COMPASS package is required; install it to use cj_call_compass()", call. = FALSE)
 }
 
-# A priori choices, not tuned on any data: two controls of one donor "differ" when a
-# two-sample proportion test of the any-positive fraction gives p < 0.01 and the
-# fractions differ by at least 25% (fold). The fold keeps a huge-N test from flagging
-# a trivial difference; the test keeps a small-N fold from flagging noise.
-COMPASS_SHIFT_ALPHA <- 0.01
-COMPASS_SHIFT_FOLD <- 1.25
-
-# "ok", "differs" or "untestable" for the controls of one donor (rows of counts).
 compass_shift_check <- function(counts, bits) {
   if (nrow(counts) < 2L) return("untestable")
   n <- rowSums(counts)
@@ -35,9 +28,6 @@ compass_shift_check <- function(counts, bits) {
   if (any(differs)) "differs" else "ok"
 }
 
-# Decide the control sample of every stimulated sample. Returns the contrasts to run
-# (with control_source, control_fallback and a control_sample_id that is NA for
-# "population") and the contrasts left out with the reason.
 compass_resolve_controls <- function(x, missing_control) {
   ct <- x$contrasts
   none <- is.na(ct$control_sample_id)
@@ -50,11 +40,9 @@ compass_resolve_controls <- function(x, missing_control) {
     for (i in which(none)) {
       cand <- ctrl[ctrl$donor_id == ct$donor_id[i] & ctrl$parent_population == ct$parent_population[i] &
                     ctrl$visit != ct$visit[i], ]
-      # A control with no cells cannot stand in for one; leave it out.
       cand <- cand[rowSums(x$counts[cand$sample_id, , drop = FALSE]) > 0, ]
       if (missing_control == "donor" && nrow(cand)) {
         pos <- match(as.character(cand$visit), lev)
-        # Nearest visit by level order; a tie goes to the earlier visit.
         pick <- cand[order(abs(pos - match(as.character(ct$visit[i]), lev)), pos)[1], ]
         ct$control_sample_id[i] <- pick$sample_id
         ct$control_source[i] <- paste0("donor_visit:", pick$visit)
@@ -66,7 +54,6 @@ compass_resolve_controls <- function(x, missing_control) {
     }
   }
   drop <- is.na(ct$control_source)
-  # A run in which every donor lacks a control has no population control to borrow.
   gid <- paste(ct$stimulation, ct$visit, ct$parent_population, sep = " | ")
   nocontrol <- !drop & unname(tapply(is.na(ct$control_sample_id), gid, all)[gid])
   keep_cols <- c("contrast_id", "donor_id", "visit", "parent_population", "stimulation")
@@ -77,120 +64,114 @@ compass_resolve_controls <- function(x, missing_control) {
   list(contrasts = ct[!drop & !nocontrol, ], excluded = excluded)
 }
 
+compass_rhat_ess <- function(draws) {
+  if (all(draws == draws[1L])) return(c(rhat = 1, ess = NA_real_))
+  within_constant <- all(apply(draws, 2L, function(v) all(v == v[1L])))
+  if (within_constant) return(c(rhat = Inf, ess = NA_real_))
+  c(rhat = posterior::rhat(draws), ess = posterior::ess_bulk(draws))
+}
+
+compass_draws <- function(fit) {
+  g <- fit$fit$gamma
+  k <- dim(g)[[2L]]
+  n_marker <- ncol(fit$fit$categories) - 1L
+  degree <- fit$fit$categories[, "Counts"]
+  s <- apply(g[, -k, , drop = FALSE], c(1L, 3L), sum)
+  w <- poly_pfs_weights(degree[-k], n_marker)
+  pfs <- apply(g[, -k, , drop = FALSE], c(1L, 3L), function(v) sum(v * w))
+  list(gamma = t(s) / (k - 1L), FS = t(s) / (2^n_marker - 1), PFS = t(pfs))
+}
+
+compass_run_diagnostics <- function(fits, rhat_max = Inf) {
+  draws <- lapply(fits, compass_draws)
+  donors <- rownames(fits[[1L]]$fit$gamma)
+  stopifnot("all runs have the same donors" = all(vapply(fits, function(f)
+    identical(rownames(f$fit$gamma), donors), NA)))
+  max_gamma <- vapply(fits, function(f) {
+    mg <- f$fit$mean_gamma
+    apply(mg[, -ncol(mg), drop = FALSE], 1L, max)[donors]
+  }, numeric(length(donors)))
+  if (anyNA(max_gamma)) stop("mean gamma has missing values; the calls cannot be compared", call. = FALSE)
+  max_gamma <- matrix(max_gamma, nrow = length(donors), dimnames = list(donors, NULL))
+  stat <- function(q) t(vapply(seq_along(donors), function(i)
+    compass_rhat_ess(vapply(draws, function(d) d[[q]][, i], numeric(nrow(draws[[1L]][[q]])))),
+    numeric(2L)))
+  gm <- stat("gamma"); fs <- stat("FS"); pf <- stat("PFS")
+  called <- rowSums(max_gamma > COMPASS_GAMMA_CALL)
+  out <- data.frame(
+    donor_id = donors,
+    compass_runs = length(fits),
+    compass_runs_called = called,
+    compass_max_gamma_mean = rowMeans(max_gamma),
+    compass_gamma_rhat = gm[, "rhat"], compass_gamma_ess = gm[, "ess"],
+    compass_FS_rhat = fs[, "rhat"], compass_FS_ess = fs[, "ess"],
+    compass_PFS_rhat = pf[, "rhat"], compass_PFS_ess = pf[, "ess"],
+    row.names = NULL)
+  out$compass_call_max_gamma <- max_gamma[, 1L] > COMPASS_GAMMA_CALL
+  out$compass_call <- out$compass_call_max_gamma
+  out$compass_call_disagree <- out$compass_runs_called > 0L & out$compass_runs_called < length(fits)
+  support <- ifelse(out$compass_call_max_gamma, out$compass_runs_called, length(fits) - out$compass_runs_called)
+  out$compass_call_unsupported <- support <= length(fits) / 2
+  out$compass_rhat_high <- pmax(out$compass_gamma_rhat, out$compass_FS_rhat,
+                                out$compass_PFS_rhat, na.rm = TRUE) > rhat_max
+  out$unstable_call <- out$compass_call_disagree | out$compass_rhat_high
+  out
+}
+
+compass_diagnostics_summary <- function(diag, seconds, n_runs) {
+  rows <- lapply(split(diag, diag$group), function(d) data.frame(
+    group = d$group[1L], n_runs = n_runs, n_donors = nrow(d),
+    n_unstable = sum(d$unstable_call), n_call_disagree = sum(d$compass_call_disagree),
+    n_call_unsupported = sum(d$compass_call_unsupported), n_rhat_high = sum(d$compass_rhat_high),
+    max_rhat = suppressWarnings(max(d$compass_gamma_rhat, d$compass_FS_rhat, d$compass_PFS_rhat,
+                                    na.rm = TRUE)),
+    min_ess = suppressWarnings(min(d$compass_gamma_ess, d$compass_FS_ess, d$compass_PFS_ess,
+                                   na.rm = TRUE)),
+    seconds = unname(seconds[d$group[1L]]), row.names = NULL))
+  do.call(rbind, unname(rows))
+}
+
+compass_n_runs <- function(n_runs, diagnostics) {
+  if (!is.numeric(n_runs) || length(n_runs) != 1L || !is.finite(n_runs) || n_runs < 1 || n_runs != round(n_runs))
+    stop("n_runs must be a finite whole number >= 1", call. = FALSE)
+  n_runs <- as.integer(n_runs)
+  if (isTRUE(diagnostics)) n_runs <- max(n_runs, COMPASS_DIAG_MIN_RUNS)
+  if (n_runs %in% 2:3)
+    warning("n_runs = ", n_runs, " gives weak diagnostics; use 5 or more", call. = FALSE)
+  if (n_runs > 3L && n_runs %% 2L == 0L)
+    warning("n_runs = ", n_runs, " is even: a 50/50 split of the runs counts the reported call as ",
+            "unsupported (compass_call_unsupported); use an odd number", call. = FALSE)
+  if (n_runs > 1L && !requireNamespace("posterior", quietly = TRUE))
+    stop("The posterior package is required for n_runs > 1", call. = FALSE)
+  n_runs
+}
+
 #' Fit COMPASS to a cytoJointR data set
 #'
 #' Runs one `COMPASS::SimpleCOMPASS()` per stimulation, visit and parent
-#' population, using each donor's stimulated and control sample as the
-#' `n_s` and `n_u` rows. The native `COMPASSResult` objects are returned in
-#' `fits`, so every COMPASS function (`COMPASS::scores()`,
-#' `COMPASS::PosteriorDiff()`, `plot()`, ...) works on them.
-#'
-#' By default (`missing_control = "drop"`) contrasts without a control sample
-#' cannot enter COMPASS; they are listed in `excluded`. The other two settings
-#' keep them (see below). `SimpleCOMPASS()` has no category filter, so the adapter applies
-#' COMPASS's own default from `COMPASS::COMPASS()`,
-#' `function(x) colSums(x > 5) > 2` on the stimulated counts, and moves removed
-#' patterns' cells to the all-negative pattern as COMPASS does. What was removed
-#' is reported in `filters`. Pass `category_filter = NULL` to keep every pattern.
-#'
-#' COMPASS FS, PFS and response probabilities have COMPASS's definitions and
-#' range. `compass_response_degree*` is `COMPASS::Response()`: the mean, over
-#' the cell subsets with at least that many markers, of the posterior
-#' probability that the subset responds. They are not cytoJointR sign probabilities and should not be
-#' compared with `p_positive` as if they were.
+#' population, returning native `COMPASSResult` objects in `$fits` alongside
+#' tidy scores (`compass_FS`, `compass_PFS`, `compass_response_degree1`,
+#' `compass_response_degree2`, `compass_max_gamma`, `compass_call_max_gamma`,
+#' `control_source`). Applies COMPASS's default category filter
+#' `function(x) colSums(x > 5) > 2` on stimulated counts and reports removed
+#' patterns in `$filters` (pass `category_filter = NULL` to disable).
 #'
 #' @section Missing control samples:
-#' COMPASS integrates out each donor's control proportions, so an all-zero
-#' `n_u` row adds nothing to the likelihood and that donor's stimulated counts
-#' are compared with the population control distribution that the other donors
-#' define. `missing_control` chooses what a stimulated sample without a control
-#' of its own visit gets:
-#' * `"drop"`: nothing; the contrast is excluded (default, unchanged).
-#' * `"donor"`: the same donor's control from the nearest other visit with the
-#'   same parent population. Nearest is by order of the visit levels; a tie goes
-#'   to the earlier visit. Controls with no cells are skipped. A donor with no
-#'   usable control at another visit of the same parent population falls back
-#'   to `"population"`, flagged by `control_fallback = TRUE`.
-#' * `"population"`: an all-zero control row.
+#' * `"drop"` (default): excludes contrasts without a control sample (listed in `$excluded`).
+#' * `"donor"` (experimental): borrows the same donor's control from the nearest
+#'   other visit, falling back to `"population"` if unavailable, and runs a
+#'   two-sample background shift check (`control_shift_check`).
+#' * `"population"` (experimental): passes an all-zero control row so COMPASS
+#'   evaluates the sample against the population control distribution.
 #'
-#' Every `scores` row has `control_source`: `"paired"`, `"donor_visit:<visit>"`
-#' or `"population"`. A `"population"` row is scored against the other donors'
-#' controls, so it is only as good as the assumption that this donor's
-#' unstimulated pattern distribution resembles theirs (`docs/adr/0003`). A
-#' borrowed control carries any real visit effect on the background. A run in
-#' which no donor has a control is skipped and listed in `excluded`.
-#' `COMPASS::PosteriorDiff()` on a `"population"` row is relative to that
-#' population control. The category filter reads only stimulated counts, so
-#' zero rows do not change which patterns it removes.
-#'
-#' @section Calibration (experimental):
-#' `"donor"` and `"population"` print a message saying so. In simulation (40
-#' donors, 4 markers, 50% responders, 20 seeds, controls missing at random,
-#' `runs/2026-11-07_compass-missing-control/`) the donor-level call "max mean
-#' gamma > 0.5" kept its ranking but not its error rate for non-paired rows.
-#' Among non-responders:
-#'
-#' | Option | Setting | FPR, non-paired | FPR, paired |
-#' |---|---|---|---|
-#' | `"population"` | moderate effect | 0.19 to 0.39 | 0.05 to 0.10 |
-#' | `"population"` | rare, weak effect | 0.01 to 0.03, TPR 0.20 to 0.70 (paired 0.64) | 0.01 |
-#' | `"donor"` | stable background | 0.06 to 0.17 (moderate) | 0.05 to 0.08 |
-#' | `"donor"` | background x1.5 at visit 2 | 0.4 to 0.55 pooled; 0.81 to 0.94 for the later visit | 0.06 to 0.19 |
-#'
-#' Use them to rank donors, not to call responders. For `"donor"`, the donor's
-#' available controls at other visits are compared first (any-positive fraction,
-#' two-sample proportion test and a fold difference, both fixed a priori and not
-#' tuned on benchmark data). `control_shift_check` is `"ok"`, `"differs"` or
-#' `"untestable"` (only one control to borrow), and `"differs"` or `"untestable"`
-#' gives a warning. See `docs/adr/0003-compass-missing-control.md`.
+#' Non-paired calls are not calibrated for binary responder calling; use them
+#' for ranking only.
 #'
 #' @section Convergence diagnostics:
-#' COMPASS's `replications` are not independent chains. They are extra passes of
-#' one Gibbs chain, thinned by `replications`, and the model runs one chain per
-#' call. `n_runs > 1` therefore refits with different seeds and treats the fits
-#' as chains. For each donor, from the per-iteration subset indicators `gamma`:
-#' * `compass_gamma_rhat`, `compass_gamma_ess`: rank-normalised R-hat and bulk
-#'   ESS ([posterior::rhat()], [posterior::ess_bulk()]) of the mean of `gamma`
-#'   over the non-null subsets;
-#' * `compass_FS_rhat`, `compass_FS_ess`, `compass_PFS_rhat`, `compass_PFS_ess`:
-#'   the same for COMPASS's FS and PFS formulas applied to each iteration;
-#' * `compass_runs_called`: runs in which the donor's call (max over subsets of
-#'   mean `gamma` > 0.5) is positive, and `compass_max_gamma_mean`, the mean over
-#'   runs of that maximum;
-#' * `compass_call` (the reported call, that of the first run) and
-#'   `compass_call_unsupported`: `TRUE` when at most half of the runs make the
-#'   reported call, so the reported call is probably the odd one out;
-#' * `unstable_call`: `TRUE` when the runs disagree on the call (some, not all,
-#'   are positive; `compass_call_disagree`), or when the largest of the three
-#'   R-hats exceeds `rhat_max` (`compass_rhat_high`).
-#'
-#' Which flag to read (simulation: 40 donors, 4 markers, 12 data sets with weak
-#' effects, 10x-iterations reference from 4 seeds; 18 of 480 donors had a
-#' reported call that differed from the reference at COMPASS's default
-#' iterations):
-#' * `unstable_call` finds the donors whose call is not reproducible. It caught
-#'   18 of 18 wrong reported calls, but 52 donors were flagged: in most of them
-#'   the reported call happened to be the right one (precision 0.35).
-#' * `compass_call_unsupported` with 5 runs flagged 19 donors, 18 of them wrong
-#'   (recall 1.0, precision 0.95). Use it to decide which calls to recheck. With
-#'   4 runs a 2-2 tie counts as unsupported and the precision falls to 0.50, so
-#'   `diagnostics = TRUE` uses 5.
-#' * With only 1000 iterations (0.1x the default) `compass_call_unsupported`
-#'   found 62% of the wrong calls (precision 0.68) and `unstable_call` 95%
-#'   (precision 0.47): run more iterations first.
-#'
-#' `rhat_max` is `Inf` by default, so R-hat is reported but does not flag. At the
-#' default iterations an R-hat above 1.05 flagged 27% of donors (44% of the
-#' RV144 dev donors) and found no wrong call that run disagreement had missed.
-#' R-hat of 0/1 draws stays high for donors whose call is stable. Use
-#' `rhat_max = 1.05` for the stricter check.
-#'
-#' `diagnostics$summary` counts the flagged donors per run group and gives the
-#' worst R-hat, the lowest ESS and the seconds the group took. The cost is about
-#' `n_runs` times that of one fit. An R-hat of 1 with an ESS of `NA` means every
-#' run sat on one value. The thresholds are fixed a priori (1.05, 0.5), not tuned.
-#' A flagged donor needs more `iterations` (or a closer look); an unflagged donor
-#' only shows that these runs agree.
+#' Setting `diagnostics = TRUE` (or `n_runs > 1`) refits COMPASS with
+#' independent seeds (at least 5 runs when `diagnostics = TRUE`) and adds
+#' per-donor rank-normalised R-hat and bulk ESS for `gamma`, `FS`, and `PFS`,
+#' `compass_runs_called`, `compass_call_unsupported`, and `unstable_call`.
 #'
 #' @param x A `cj_data`, a `cj_fit`, or a cell data frame (with `samples` via `...`).
 #' @param missing_control What to do with a stimulated sample that has no control
@@ -229,7 +210,7 @@ cj_call_compass <- function(x, missing_control = c("drop", "donor", "population"
   known <- c("category_filter", "verbose", "n_runs", "rhat_max",
              "markers", "samples", "gate", "transform", "control", "gate_args")
   dots <- dots[setdiff(names(dots), known)]
-  seed0 <- if (is.null(dots[["seed"]])) 100L else dots[["seed"]] # COMPASS's default seed
+  seed0 <- if (is.null(dots[["seed"]])) 100L else dots[["seed"]]
   dots[["seed"]] <- NULL
   x <- do.call(as_cj_data, c(list(x, markers, samples, gate, transform, control), gate_args))
   if (grepl("[&!+*?()\\[\\]{}|^$\\\\]", paste(x$markers, collapse = ""), perl = TRUE))
@@ -246,8 +227,7 @@ cj_call_compass <- function(x, missing_control = c("drop", "donor", "population"
             if (missing_control == "population")
               "0.19 to 0.39 at a moderate effect (paired 0.05 to 0.10); power falls at a rare, weak effect."
             else
-              "0.06 to 0.17 when the background is stable across visits, 0.4 to 0.55 pooled and 0.81 to 0.94 for the later visit when it rises by 1.5-fold (paired 0.05 to 0.10).",
-            " See docs/adr/0003-compass-missing-control.md.")
+              "0.06 to 0.17 when the background is stable across visits, 0.4 to 0.55 pooled and 0.81 to 0.94 for the later visit when it rises by 1.5-fold (paired 0.05 to 0.10).")
   bad <- ct$control_shift_check %in% c("differs", "untestable")
   if (any(bad))
     warning(sum(ct$control_shift_check %in% "differs"), " borrowed control(s) come from a visit whose background ",
@@ -259,7 +239,6 @@ cj_call_compass <- function(x, missing_control = c("drop", "donor", "population"
             sum(ct$control_source == "population"), " against the population control (",
             sum(ct$control_fallback), " of them a fallback from \"donor\")")
 
-  # COMPASS wants the all-negative pattern last; the rest by degree.
   degree <- rowSums(x$bits)
   ord <- c(which(degree > 0)[order(degree[degree > 0])], which(degree == 0))
   nm <- compass_pattern_names(x$bits)[ord]
@@ -271,12 +250,10 @@ cj_call_compass <- function(x, missing_control = c("drop", "donor", "population"
     cg <- ct[gid == g, ]
     cg <- cg[order(cg$donor_id), ]
     n_s <- x$counts[cg$stim_sample_id, ord, drop = FALSE]
-    # A sample without a control gets an all-zero row: COMPASS then uses the population control.
     n_u <- x$counts[match(cg$control_sample_id, rownames(x$counts)), ord, drop = FALSE]
     n_u[is.na(cg$control_sample_id), ] <- 0L
     n_u_raw <- n_u
     dimnames(n_s) <- dimnames(n_u) <- list(cg$donor_id, nm)
-    # Same filter, same null-category bookkeeping as COMPASS::COMPASS().
     del <- integer()
     if (!is.null(category_filter)) {
       del <- setdiff(which(!match.fun(category_filter)(n_s)), null_col)
@@ -296,8 +273,6 @@ cj_call_compass <- function(x, missing_control = c("drop", "donor", "population"
     meta <- data.frame(donor_id = cg$donor_id, stimulation = cg$stimulation,
                        visit = cg$visit, parent_population = cg$parent_population,
                        control_source = cg$control_source)
-    # SimpleCOMPASS() skips the posterior that PosteriorDiff() and friends read;
-    # COMPASS() computes it with the same unexported helper.
     run <- function(seed = seed0, posterior = TRUE) {
       f <- do.call(COMPASS::SimpleCOMPASS, c(list(n_s, n_u, meta, "donor_id"), dots, list(seed = seed)))
       if (posterior)
@@ -315,19 +290,15 @@ cj_call_compass <- function(x, missing_control = c("drop", "donor", "population"
     if (!ok) next
     fits[[g]] <- fit
     if (n_runs > 1L) {
-      # Same data and settings, different seeds; the first run is the one reported above.
       more <- tryCatch(lapply(seed0 + seq_len(n_runs - 1L), function(sd) quiet(run(sd, posterior = FALSE))),
                        error = function(e) conditionMessage(e))
       if (is.character(more)) {
-        # The fit and its scores stand; only the convergence columns are missing for this group.
         groups[[g]]$status <- paste0("fitted (extra runs failed: ", more, ")")
       } else {
         diag[[g]] <- cbind(group = g, compass_run_diagnostics(c(list(fit), more), rhat_max))
         seconds[g] <- as.numeric(difftime(Sys.time(), t0, units = "secs"))
       }
     }
-    # Response() returns a one-column matrix (rows = donors), so index its column
-    # by donor; indexing the matrix itself by name gives NA.
     resp <- function(deg) if (length(x$markers) >= deg)
       suppressMessages(COMPASS::Response(fit, degree = deg))[cg$donor_id, 1] else
         rep(NA_real_, nrow(cg))
@@ -351,7 +322,6 @@ cj_call_compass <- function(x, missing_control = c("drop", "donor", "population"
     }
   }
   bind <- function(l) if (length(l)) do.call(rbind, unname(l))
-  # A group whose extra runs failed has no convergence columns: pad them with NA.
   cols <- unique(unlist(lapply(tidy, names)))
   tidy <- lapply(tidy, function(t) {
     t[setdiff(cols, names(t))] <- NA
@@ -369,16 +339,6 @@ cj_call_compass <- function(x, missing_control = c("drop", "donor", "population"
             class = "cj_compass")
 }
 
-#' Draw COMPASS's own heatmap for one run
-#'
-#' Calls `plot()` on a native `COMPASSResult`, which draws COMPASS's mean-gamma
-#' heatmap.
-#'
-#' @param x Output of [cj_call_compass()].
-#' @param group Name of a run in `names(x$fits)`; default the first.
-#' @param ... Passed to COMPASS's `plot()` method.
-#' @return What COMPASS's `plot()` returns, invisibly.
-#' @keywords internal
 cj_plot_compass <- function(x, group = names(x$fits)[1], ...) {
   compass_require()
   if (!group %in% names(x$fits))

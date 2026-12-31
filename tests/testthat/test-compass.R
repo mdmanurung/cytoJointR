@@ -1,6 +1,6 @@
 test_that("cj_call_compass runs real COMPASS and returns native results", {
   skip_if_not_installed("COMPASS")
-  d <- cytoJointR:::cj_example_draws(n_donors = 6, n_draws = 5, markers = c("IFNG", "TNF", "IL2"),
+  d <- cj_example_draws(n_donors = 6, n_draws = 5, markers = c("IFNG", "TNF", "IL2"),
                         visits = "v1", stimulations = c("CMV", "SEB"),
                         missing_control = "D6_v1_CD4_SEB")
   x <- example_data(d)
@@ -45,7 +45,7 @@ test_that("cj_call_compass runs real COMPASS and returns native results", {
 # D3 has no control at any visit.
 mc_data <- function() {
   miss <- c("D1_v2_CD4_CMV", "D2_v3_CD4_CMV", "D3_v1_CD4_CMV", "D3_v2_CD4_CMV", "D3_v3_CD4_CMV")
-  d <- cytoJointR:::cj_example_draws(n_donors = 6, n_draws = 5, markers = c("IFNG", "TNF", "IL2"),
+  d <- cj_example_draws(n_donors = 6, n_draws = 5, markers = c("IFNG", "TNF", "IL2"),
                         visits = c("v1", "v2", "v3"), stimulations = "CMV",
                         missing_control = miss)
   x <- example_data(d)

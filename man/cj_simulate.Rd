@@ -2,7 +2,7 @@
 % Please edit documentation in R/90_public_api.R
 \name{cj_simulate}
 \alias{cj_simulate}
-\title{Simulate synthetic ICS counts or cell-level fluorescence data}
+\title{Simulate synthetic ICS counts or cell-level fluorescence}
 \usage{
 cj_simulate(
   n_donors = 12L,
@@ -19,16 +19,17 @@ cj_simulate(
 
 \item{type}{\code{"counts"} (default) or \code{"cells"}.}
 
-\item{seed}{Random seed (default \code{1L}).}
+\item{seed}{Integer random seed (default \code{1L}).}
 
-\item{...}{Additional simulator arguments (\code{visits}, \code{stimulations}, \code{N},
+\item{...}{Mode-specific arguments (e.g. \code{stimulations}, \code{visits}, \code{N},
 \code{cells_per_sample}, \code{regime}, \code{missing_control}, \code{truth}, \code{donor_visit}).}
 }
 \value{
 A list with simulated \code{data} (or \code{cells}) and ground-truth parameters.
 }
 \description{
-Simulate synthetic ICS counts or cell-level fluorescence data
+Unified simulator for count-level hierarchical data (\code{type = "counts"},
+default) or cell-level fluorescence events (\code{type = "cells"}).
 }
 \examples{
 sim <- cj_simulate(n_donors = 6, seed = 1)

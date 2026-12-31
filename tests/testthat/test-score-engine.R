@@ -35,15 +35,15 @@ check_engine <- function(d) {
 }
 
 test_that("vectorised engine equals the per-draw reference path", {
-  expect_gt(check_engine(cytoJointR:::cj_example_draws(n_draws = 30)), 0)
+  expect_gt(check_engine(cj_example_draws(n_draws = 30)), 0)
   # Shared control per donor/visit across two stimulations, one unavailable contrast.
-  d <- cytoJointR:::cj_example_draws(n_draws = 30, missing_control = "D2_v1_CD4_CMV", effect = -1)
+  d <- cj_example_draws(n_draws = 30, missing_control = "D2_v1_CD4_CMV", effect = -1)
   expect_gt(check_engine(d), 0)
   expect_true(any(!vapply(cytoJointR:::compute_engine(d, FALSE), `[[`, TRUE, "available")))
 })
 
 test_that("failed draws are flagged and kept, matching the reference", {
-  d <- cytoJointR:::cj_example_draws(n_draws = 30)
+  d <- cj_example_draws(n_draws = 30)
   u <- match("D1_v1_control", d$samples$sample_id)
   s <- match("D1_v1_CMV", d$samples$sample_id)
   stopifnot(!is.na(u), !is.na(s))
@@ -61,11 +61,11 @@ test_that("failed draws are flagged and kept, matching the reference", {
 })
 
 test_that("the engine is computed once per object", {
-  d <- cytoJointR:::cj_example_draws(n_draws = 20)
+  d <- cj_example_draws(n_draws = 20)
   cytoJointR:::score_engine(d)
   first <- cytoJointR:::.engine_cache$val$eng
   cj_scores(d, EPS); cytoJointR:::cj_scores_markers(d, 0.005)
   expect_identical(cytoJointR:::.engine_cache$val$eng, first)
-  d2 <- cytoJointR:::cj_example_draws(n_draws = 20, seed = 2)
+  d2 <- cj_example_draws(n_draws = 20, seed = 2)
   expect_false(identical(cytoJointR:::score_engine(d2), first))
 })

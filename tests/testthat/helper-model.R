@@ -48,12 +48,55 @@ expect_diagnostics_clean <- function(fit, max_divergent = 0) {
   testthat::expect_gt(min(dg$ebfmi), 0.3)
 }
 
+# LKJ(eta) correlation matrix by the onion method (Lewandowski et al. 2009).
+rlkj_helper <- function(d, eta) {
+  if (d == 1L) return(matrix(1))
+  b <- eta + (d - 2) / 2
+  r <- 2 * stats::rbeta(1, b, b) - 1
+  S <- matrix(c(1, r, r, 1), 2)
+  for (m in seq_len(d - 2L) + 1L) {
+    b <- b - 0.5
+    w <- stats::rnorm(m)
+    w <- sqrt(stats::rbeta(1, m / 2, b)) * w / sqrt(sum(w^2))
+    q <- t(chol(S)) %*% w
+    S <- rbind(cbind(S, q), cbind(t(q), 1))
+  }
+  S
+}
+
+# One draw of the Stan parameters from the prior (noncentered scale).
+m1_prior_draw_helper <- function(d, pr) {
+  J <- length(d$markers); M <- length(d$stimulations); P <- ncol(d$Bpair); Pf <- ncol(d$X)
+  par <- list(
+    alpha = stats::rnorm(J, pr$alpha_mean, pr$alpha_sd),
+    gamma = matrix(sapply(seq_len(J), \(j) stats::rnorm(Pf, 0, pr$gamma_sd)), Pf, J),
+    theta0 = stats::rnorm(P, 0, pr$theta0_sd),
+    delta = matrix(stats::rnorm(M * P, 0, pr$delta_sd), M, P))
+  if (d$use_donor) {
+    Dd <- ncol(d$W)
+    par$tau <- abs(stats::rnorm(Dd, 0, pr$donor_sd))
+    par$L_Omega <- t(chol(rlkj_helper(Dd, pr$lkj_eta)))
+    par$z <- matrix(stats::rnorm(Dd * length(d$donors)), Dd)
+  }
+  if (d$use_dv) {
+    par$tau_u <- abs(stats::rnorm(1, 0, pr$tau_u_sd))
+    par$u_raw <- stats::rnorm(nrow(d$dv))
+  }
+  if (d$overdispersed) par$inv_phi <- abs(stats::rnorm(1, 0, pr$inv_phi_sd))
+  cytoJointR:::m1_zero_donor(par, d)
+}
+
+cj_log_multinomial_helper <- function(n, p) {
+  stopifnot(length(n) == length(p), all(n >= 0), all(p > 0), abs(sum(p) - 1) < 1e-10)
+  lgamma(sum(n) + 1) - sum(lgamma(n + 1)) + sum(n * log(p))
+}
+
 # Stan log_lik against the R reference at one prior-drawn parameter vector.
 loglik_r_vs_stan <- function(sim, seed = 1, centered = FALSE) {
   d <- sim$design
   pr <- cytoJointR:::cj_resolve_priors(list(), d)
   set.seed(seed)
-  par <- cytoJointR:::m1_prior_draw(d, pr)
+  par <- m1_prior_draw_helper(d, pr)
   if (centered) {                                  # same effects, raw scale
     d$centered <- 1L
     if (d$use_donor) par$z <- diag(par$tau, length(par$tau)) %*% par$L_Omega %*% par$z
@@ -62,7 +105,7 @@ loglik_r_vs_stan <- function(sim, seed = 1, centered = FALSE) {
   p <- cytoJointR:::m1_softmax(cytoJointR:::m1_eta(d, par))
   ll_r <- vapply(seq_len(nrow(p)), \(s) {
     y <- sim$data$counts[s, ]
-    if (!d$overdispersed) return(cytoJointR:::cj_log_multinomial(y, p[s, ]))
+    if (!d$overdispersed) return(cj_log_multinomial_helper(y, p[s, ]))
     a <- p[s, ] / par$inv_phi   # Dirichlet-multinomial
     lgamma(sum(a)) + lgamma(sum(y) + 1) - lgamma(sum(y) + sum(a)) +
       sum(lgamma(y + a) - lgamma(a) - lgamma(y + 1))

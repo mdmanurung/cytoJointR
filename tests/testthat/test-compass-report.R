@@ -65,7 +65,7 @@ test_that("concordance flags both kinds of disagreement and a missing control", 
   expect_equal(rep$discordant, c(FALSE, TRUE, FALSE, TRUE, FALSE, FALSE))
   expect_equal(rep$compass_call, resp > 0.5)
   expect_equal(rep$compass_call_response, resp > 0.5)
-  # When compass_max_gamma is present, it drives concordance while compass_call_response stays separate (D7).
+  # When compass_max_gamma is present, it drives concordance while compass_call_response stays separate.
   comp_mg <- fake_compass(x, rep(0.3, n))
   comp_mg$compass_max_gamma <- resp
   expect_warning(rmg <- cytoJointR:::cj_report_compass(x, compass = comp_mg, n_draws = 500, seed = 1), "poorly determined")

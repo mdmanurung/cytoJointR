@@ -1,6 +1,9 @@
-# Fast subset-level empirical-Bayes polyfunctionality scoring (EB-FS / EB-PFS)
-# and mirrored-negative empirical-null calibration (Barber-Candes mirror).
-# Pure MIT R, zero MCMC, zero CmdStan/COMPASS dependency.
+# Fast subset-level empirical-Bayes polyfunctionality scoring (EB-FS / EB-PFS),
+# mirrored-negative empirical-null calibration, and the two-component
+# Beta-Binomial EM engine (Finak et al., 2014). Pure MIT R, zero MCMC.
+
+MIMOSA_SAMPLES <- c("s", "u")
+MIMOSA_LABELS <- c("R", "NR")
 
 # COMPASS-compatible degree weights for J markers over non-null pattern degrees d_pos.
 poly_pfs_weights <- function(d_pos, J) {
@@ -8,7 +11,6 @@ poly_pfs_weights <- function(d_pos, J) {
 }
 
 # Barber-Candes empirical-null mirror threshold on an unclipped signed score vector s.
-# Returns list(call = logical, tau = numeric threshold).
 mirror_null_call <- function(s, alpha = 0.10) {
   pos_vals <- sort(unique(s[is.finite(s) & s > 0]), decreasing = FALSE)
   tau <- Inf
@@ -22,14 +24,96 @@ mirror_null_call <- function(s, alpha = 0.10) {
   list(call = is.finite(s) & s >= tau, tau = tau)
 }
 
+# Two-component single-visit Beta-Binomial EM engine (used per subset by cj_call_poly).
+mimosa_component_loglik <- function(theta, n, N) {
+  n <- as.matrix(n)
+  N <- as.matrix(N)
+  phi <- exp(theta$log_precision)
+  out <- cbind(
+    R = mimosa2_bb(n[, "s"], N[, "s"], theta$mu[1], phi[1]) +
+      mimosa2_bb(n[, "u"], N[, "u"], theta$mu[2], phi[2]),
+    NR = mimosa2_bb(n[, "s"] + n[, "u"], N[, "s"] + N[, "u"], theta$mu[2], phi[2])
+  )
+  rownames(out) <- rownames(n)
+  out
+}
+
+mimosa_unpack <- function(par) {
+  lm <- c(par[1] + exp(par[2]), par[1])
+  list(mu = stats::plogis(lm), log_precision = pmin(exp(par[3:4]), 20))
+}
+
+mimosa_log_prior <- function(theta) {
+  sum(stats::dgamma(theta$log_precision, shape = 11 / 4, rate = 1 / 2, log = TRUE)) +
+    stats::dnorm(theta$mu[1] - theta$mu[2], mean = 1e-4, sd = 5e-4, log = TRUE)
+}
+
+mimosa_fit <- function(n, N, tol = 1e-5, maxit = 100L) {
+  n <- as.matrix(n)
+  N <- as.matrix(N)
+  stopifnot(identical(colnames(n), MIMOSA_SAMPLES), identical(colnames(N), MIMOSA_SAMPLES))
+  p <- n / pmax(N, 1)
+  up <- p[, "s"] > p[, "u"]
+  z <- cbind(R = as.numeric(up), NR = as.numeric(!up))
+  pool <- function(col, rows) if (!any(rows)) 0 else sum(n[rows, col]) / max(sum(N[rows, col]), 1)
+  mu <- sort(pmin(pmax(c(pool("s", if (any(up)) up else !up), pool("u", rep(TRUE, nrow(n)))), 1e-6), 1 - 1e-6),
+             decreasing = TRUE)
+  lm <- stats::qlogis(mu)
+  par <- c(lm[2], log(pmax(lm[1] - lm[2], 1e-3)), log(3.5), log(3.5))
+  masked <- function(ll) {
+    ll[!up, "R"] <- -Inf
+    ll
+  }
+  neg_post <- function(par, z) {
+    theta <- mimosa_unpack(par)
+    v <- -(sum(z * mimosa_component_loglik(theta, n, N), na.rm = TRUE) + mimosa_log_prior(theta))
+    if (is.finite(v)) v else 1e10
+  }
+  clamp <- function(pi) pmin(pmax(pi, 1e-6), 1 - 1e-6)
+  observed <- function(par, pi) {
+    theta <- mimosa_unpack(par)
+    lp <- sweep(masked(mimosa_component_loglik(theta, n, N)), 2, log(pi), "+")
+    m <- apply(lp, 1, max)
+    sum(m + log(rowSums(exp(lp - m)))) + mimosa_log_prior(theta)
+  }
+  pi <- clamp(colMeans(z))
+  obj <- -Inf
+  converged <- FALSE
+  it <- 0L
+  while (it < maxit) {
+    it <- it + 1L
+    zz <- z
+    zz[!up, "R"] <- 0
+    par <- stats::optim(par, neg_post, z = zz, method = "BFGS", control = list(maxit = 100))$par
+    lp <- sweep(masked(mimosa_component_loglik(mimosa_unpack(par), n, N)), 2, log(pi), "+")
+    m <- apply(lp, 1, max)
+    z <- exp(lp - m)
+    z <- z / rowSums(z)
+    pi <- clamp(colMeans(z))
+    new <- observed(par, pi)
+    if (is.finite(obj) && abs(new - obj) < tol * abs(obj)) {
+      obj <- new
+      converged <- TRUE
+      break
+    }
+    obj <- new
+  }
+  theta <- mimosa_unpack(par)
+  p_response <- stats::setNames(unname(z[, "R"]), rownames(n))
+  structure(list(z = z, pi = stats::setNames(pi, MIMOSA_LABELS), mu = theta$mu,
+                 log_precision = theta$log_precision, p_response = p_response,
+                 q = mimosa2_qvalue(p_response), converged = converged, iterations = it, objective = obj),
+            class = "cj_mimosa_fit")
+}
+
 #' Fast subset-level empirical-Bayes polyfunctionality scores (EB-FS / EB-PFS)
 #'
-#' Fits a fast two-component Beta-Binomial empirical-Bayes mixture
-#' (`mimosa_fit()`, pure MIT R, no MCMC) independently to each non-null Boolean
-#' marker pattern within every `stimulation x parent_population x visit` group,
-#' then aggregates per-subset posterior response probabilities into
-#' COMPASS-scale functionality (`poly_FS`) and polyfunctionality (`poly_PFS`)
-#' scores alongside a mirrored-negative empirical-null call (`mirror_response`).
+#' Fits a fast two-component Beta-Binomial empirical-Bayes mixture (pure MIT R,
+#' no MCMC) independently to each non-null Boolean marker pattern within every
+#' `stimulation x parent_population x visit` group, then aggregates per-subset
+#' posterior response probabilities into COMPASS-scale functionality (`poly_FS`)
+#' and polyfunctionality (`poly_PFS`) scores alongside a mirrored-negative
+#' empirical-null call (`mirror_response`).
 #'
 #' @details
 #' For each non-null pattern \eqn{k} with degree \eqn{d_k \ge 1} and at least
@@ -48,6 +132,11 @@ mirror_null_call <- function(s, alpha = 0.10) {
 #'   threshold \eqn{\tau} by mirroring the negative tail
 #'   (\eqn{(1 + \#\{S_i \le -\tau\}) / \max(1, \#\{S_i \ge \tau\}) \le}
 #'   `mirror_fdr`).
+#'
+#' `cj_call_poly()` evaluates **total current immunity** at each visit relative
+#' to that visit's unstimulated control. For baseline-adjusted gain over a
+#' pre-vaccination visit, see [cj_call_mimosa2()] and
+#' `cj_report(x, type = "baseline")`.
 #'
 #' @param x A `cj_data` (or a `cj_fit`, whose data is used).
 #' @param visit Optional visit level(s) to analyse; `NULL` (default) runs all
@@ -103,10 +192,10 @@ cj_call_poly <- function(x, visit = NULL, fdr = 0.01, ...) {
     cf <- cf[!miss, , drop = FALSE]
     n_don <- nrow(cf)
     if (n_don < 2L) {
+      m <- match(gid, paste(ct$stimulation, ct$parent_population, ct$visit, sep = " | "))
       groups_list[[gid]] <- data.frame(
-        group = gid, stimulation = ct$stimulation[match(gid, paste(ct$stimulation, ct$parent_population, ct$visit, sep = " | "))],
-        parent_population = ct$parent_population[match(gid, paste(ct$stimulation, ct$parent_population, ct$visit, sep = " | "))],
-        visit = ct$visit[match(gid, paste(ct$stimulation, ct$parent_population, ct$visit, sep = " | "))],
+        group = gid, stimulation = ct$stimulation[m],
+        parent_population = ct$parent_population[m], visit = ct$visit[m],
         n_donors = n_don, n_subsets_fitted = 0L,
         status = "failed: fewer than 2 donors with paired controls",
         seconds = round(proc.time()[["elapsed"]] - t0, 3), stringsAsFactors = FALSE
@@ -122,9 +211,7 @@ cj_call_poly <- function(x, visit = NULL, fdr = 0.01, ...) {
     K_pos <- length(pos_idx)
     gamma_mat <- matrix(0, nrow = n_don, ncol = K_pos, dimnames = list(cf$donor_id, pat_names))
     q_sub_mat <- matrix(1, nrow = n_don, ncol = K_pos, dimnames = dimnames(gamma_mat))
-    z_mat <- matrix(0, nrow = n_don, ncol = K_pos, dimnames = dimnames(gamma_mat))
-    ns_mat <- matrix(0, nrow = n_don, ncol = K_pos, dimnames = dimnames(gamma_mat))
-    nu_mat <- matrix(0, nrow = n_don, ncol = K_pos, dimnames = dimnames(gamma_mat))
+    z_mat <- ns_mat <- nu_mat <- matrix(0, nrow = n_don, ncol = K_pos, dimnames = dimnames(gamma_mat))
     n_fitted <- 0L
 
     for (j in seq_len(K_pos)) {

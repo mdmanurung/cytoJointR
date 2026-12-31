@@ -1,15 +1,11 @@
-# Generator A: counts simulated from M1 with known truth. truth$phi (default Inf)
-# adds the Dirichlet-multinomial sample residual that cj_fit(model = "m1dm") fits.
+# Synthetic ICS simulators: count-level (M1/M1-DM) and cell-level fluorescence.
 
-# One Dirichlet(phi * mu_s) draw per row of mu, floored like m1_softmax().
 m1_dirichlet <- function(mu, phi) {
   g <- matrix(stats::rgamma(length(mu), shape = phi * mu), nrow(mu), dimnames = dimnames(mu))
   p <- pmax(g / rowSums(g), 1e-300)
   p / rowSums(p)
 }
 
-# Truth used when the caller gives none. Values are fixed functions of the
-# index, so a simulation differs between runs only through seed-driven draws.
 m1_default_truth <- function(d) {
   J <- length(d$markers); M <- length(d$stimulations); P <- ncol(d$Bpair)
   ci <- d$col_info
@@ -27,34 +23,6 @@ m1_default_truth <- function(d) {
        tau = setNames(c(0.5, rep(0.3, M)), colnames(d$W)), Omega = Omega, tau_u = 0.3)
 }
 
-#' Simulate counts from the M1 model (generator A)
-#'
-#' Draws data from the model the fit assumes, with known parameters. Each donor
-#' has, at every visit, one control sample (unless dropped) and one sample per
-#' stimulation. Donor effects are drawn from the truth's `tau` and `Omega`.
-#'
-#' @param n_donors Number of donors.
-#' @param markers Marker names (2 to 5).
-#' @param stimulations Stimulation names.
-#' @param visits Visit labels (first is the reference visit).
-#' @param N Cells per sample.
-#' @param truth Named list that overrides the default truth: `alpha` (length J),
-#'   `gamma` (fixed-effect columns by J, see `cj_design()$col_info`), `theta0`,
-#'   `delta` (stimulations by pairs), `tau` (length 1 + M), `Omega`, `tau_u`, and
-#'   `phi`, the Dirichlet-multinomial precision (default `Inf`: plain multinomial
-#'   counts from `mu`). With finite `phi`, each sample's probabilities are
-#'   `p_s ~ Dirichlet(phi * mu_s)` and the counts come from `p_s`.
-#' @param donor_effects,donor_visit Simulate donor effects and donor-by-visit
-#'   deviations (a switched-off effect is absent from the truth).
-#' @param missing_control Fraction of donor-visits whose control sample is dropped.
-#' @param seed Integer seed.
-#' @return A list: `data` (`cj_data`), `truth` (Stan-scale parameters `alpha`,
-#'   `gamma`, `theta0`, `delta`, `tau`, `L_Omega`, `z`, `tau_u`, `u_raw`, plus the
-#'   realised donor effects `donor_effect` (`b`, `r`) and `u`; `inv_phi` when `phi`
-#'   is finite), `mu` (structured probabilities `softmax(eta_s)`, samples by
-#'   patterns), `p` (realised sample probabilities the counts came from; equal to
-#'   `mu` when `phi = Inf`), `design`.
-#' @keywords internal
 cj_simulate_counts <- function(n_donors = 12L, markers = c("IFNG", "TNF"),
                                stimulations = "CMV", visits = "v1", N = 10000L,
                                truth = list(), donor_effects = TRUE, donor_visit = TRUE,
@@ -98,7 +66,7 @@ cj_simulate_counts <- function(n_donors = 12L, markers = c("IFNG", "TNF"),
 
   contrasts <- derive_contrasts(samples)
   data <- new_cj_data(counts, samples, contrasts, bits,
-                      provenance = list(generator = "A (exact M1)", seed = seed))
+                      provenance = list(generator = "M1", seed = seed))
 
   truth_out <- par
   if (d$use_donor) {
@@ -111,4 +79,68 @@ cj_simulate_counts <- function(n_donors = 12L, markers = c("IFNG", "TNF"),
   dimnames(truth_out$gamma) <- dimnames(tr$gamma)
   list(data = data, truth = truth_out, mu = `dimnames<-`(mu, dimnames(counts)),
        p = `dimnames<-`(p, dimnames(counts)), design = d)
+}
+
+cj_simulate_cells <- function(n_donors = 12L, cells_per_sample = 1500L,
+                              markers = c("IFNG", "TNF", "IL2"),
+                              regime = c("antigen", "polyclonal"),
+                              missing_control = 0.2, seed = 1L,
+                              threshold = 0) {
+  donors <- n_donors
+  missing_controls <- missing_control
+  regime <- match.arg(regime)
+  stopifnot(donors >= 2, cells_per_sample >= 1,
+            length(markers) >= 2, length(markers) <= 5,
+            missing_controls >= 0, missing_controls < 1)
+  set.seed(seed)
+  bits <- cj_bits(markers)
+  J <- length(markers); K <- nrow(bits)
+  baseline_intercept <- if (regime == "antigen") -5.8 else -3.5
+  stimulus_effect <- if (regime == "antigen") 1.8 else 4.2
+  d <- rowSums(bits)
+  pair <- (d * (d - 1)) / 2
+  control_missing <- sample.int(donors, size = floor(donors * missing_controls))
+  raw_cells <- vector("list", donors * 2L)
+  truth <- vector("list", donors)
+  n_out <- 0L
+  for (i in seq_len(donors)) {
+    grp <- as.integer(i > floor(donors / 2))
+    donor_shift <- rnorm(1, 0, 0.35)
+    p_condition <- vector("list", 2L)
+    for (stim in 0:1) {
+      eta <- d * (baseline_intercept + donor_shift +
+                    stim * (stimulus_effect + 0.35 * grp)) +
+        pair * (0.15 + stim * 0.25)
+      eta <- eta - max(eta)
+      prob <- exp(eta) / sum(exp(eta))
+      p_condition[[stim + 1L]] <- prob
+      if (stim == 0L && i %in% control_missing) next
+      codes <- sample.int(K, cells_per_sample, replace = TRUE, prob = prob)
+      Z <- bits[codes, , drop = FALSE]
+      X <- matrix(0, cells_per_sample, J)
+      for (j in seq_len(J)) {
+        mu <- ifelse(Z[, j] == 1L, 1.6, -1.6) + stim * 0.2
+        pcut <- pnorm(threshold, mean = mu, sd = 0.8)
+        u <- runif(cells_per_sample)
+        cdf <- ifelse(Z[, j] == 1L, pcut + (1 - pcut) * u, pcut * u)
+        cdf <- pmax(1e-12, pmin(1 - 1e-12, cdf))
+        X[, j] <- qnorm(cdf, mean = mu, sd = 0.8)
+      }
+      colnames(X) <- markers
+      n_out <- n_out + 1L
+      raw_cells[[n_out]] <- data.frame(
+        sample_id = sprintf("D%03d_%s", i, if (stim) "stim" else "unstim"),
+        donor_id = sprintf("D%03d", i),
+        condition = if (stim) "stim" else "unstim",
+        cell_subset = "CD4_T", stimulus = "test_stimulation",
+        group = grp, X, check.names = FALSE
+      )
+    }
+    score <- cj_scores_from_probs(p_condition[[1]], p_condition[[2]], bits)
+    truth[[i]] <- data.frame(donor_id = sprintf("D%03d", i), group = grp,
+                             has_control = !(i %in% control_missing),
+                             t(score), check.names = FALSE)
+  }
+  list(cells = do.call(rbind, raw_cells[seq_len(n_out)]),
+       truth = do.call(rbind, truth), bits = bits)
 }

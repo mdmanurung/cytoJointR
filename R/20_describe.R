@@ -1,5 +1,5 @@
-# Descriptive layer: counts, percentages and signed background subtraction per
-# contrast. Written from the spec; clipping exists only in net_percent_display.
+# Descriptive layer: counts, percentages, signed background subtraction,
+# degree bars, pattern heatmap, and cj_data summary/print methods.
 
 #' Describe a `cj_data` object per contrast and pattern
 #'
@@ -26,10 +26,10 @@ cj_describe <- function(x) {
   ct <- x$contrasts
   K <- nrow(x$bits)
   si <- match(ct$stim_sample_id, x$samples$sample_id)
-  ci <- match(ct$control_sample_id, x$samples$sample_id)  # NA when no control
+  ci <- match(ct$control_sample_id, x$samples$sample_id)
   rep_k <- function(v) rep(v, each = K)
   by_contrast <- function(m, i) as.vector(t(m[i, , drop = FALSE]))
-  pct <- x$counts / x$samples$N * 100  # N = 0 gives NaN
+  pct <- x$counts / x$samples$N * 100
   pct[is.nan(pct)] <- NA
   deg <- rowSums(x$bits)
   p <- data.frame(
@@ -45,10 +45,10 @@ cj_describe <- function(x) {
   p$display_only[is.na(p$net_percent)] <- FALSE
 
   cols <- c("n_stim", "pct_stim", "n_ctrl", "pct_ctrl", "net_percent")
-  agg <- function(keep) {  # keep(degree, d) selects the patterns summed into row d
+  agg <- function(keep) {
     out <- do.call(rbind, lapply(sort(unique(as.integer(deg))), function(k) {
       q <- p[keep(p$degree, k), ]
-      s <- if (nrow(q)) rowsum(q[cols], q$contrast_id, reorder = FALSE) else q[cols]  # NA stays NA
+      s <- if (nrow(q)) rowsum(q[cols], q$contrast_id, reorder = FALSE) else q[cols]
       data.frame(contrast_id = unique(q$contrast_id), degree = rep(k, nrow(s)), s, row.names = NULL)
     }))
     meta <- ct[match(out$contrast_id, ct$contrast_id), c("donor_id", "visit", "parent_population", "stimulation")]
@@ -62,32 +62,6 @@ cj_describe <- function(x) {
   structure(list(patterns = p, exactly = exactly, at_least = at_least), class = "cj_description")
 }
 
-#' Small example `cj_data`
-#'
-#' Two donors, one visit, markers IFNG and TNF, one stimulation (CMV), each with a control sample.
-#' @return A `cj_data` object.
-#' @keywords internal
-cj_example <- function() {
-  s <- expand.grid(sample_id = c("D1_ctrl", "D1_cmv", "D2_ctrl", "D2_cmv"), IFNG = 0:1, TNF = 0:1,
-                   stringsAsFactors = FALSE)
-  s$count <- c(900, 800, 950, 700, 50, 90, 30, 120, 30, 60, 15, 100, 20, 50, 5, 80)
-  samples <- data.frame(
-    sample_id = c("D1_ctrl", "D1_cmv", "D2_ctrl", "D2_cmv"), donor_id = rep(c("D1", "D2"), each = 2),
-    visit = factor("v1"), parent_population = "CD4", condition = c("control", "CMV"))
-  cj_from_counts(s, samples, c("IFNG", "TNF"))
-}
-
-#' Pattern-by-marker heatmap with full state labels
-#'
-#' One row per exact pattern (labelled with every marker's state, such as
-#' `IFNG+ TNF-`), one column per marker, ordered by degree. With `contrast`,
-#' a last column prints that contrast's signed `net_percent`.
-#'
-#' @param x A `cj_data` object.
-#' @param contrast Optional `contrast_id` whose signed net percent is printed.
-#' @return A ggplot2 object. ComplexHeatmap is not used because the result must
-#'   be a ggplot2 object.
-#' @keywords internal
 cj_plot_pattern_heatmap <- function(x, contrast = NULL) {
   stopifnot(inherits(x, "cj_data"))
   lab <- pattern_labels(x$bits)
@@ -111,20 +85,11 @@ cj_plot_pattern_heatmap <- function(x, contrast = NULL) {
     ggplot2::scale_x_discrete(limits = c(x$markers, "net %"))
 }
 
-#' Bars of net percent by degree
-#'
-#' Mean signed net percent per stimulation and degree (bars from 0), with one
-#' point per contrast. Values are signed; nothing is clipped.
-#'
-#' @param x A `cj_data` object.
-#' @param type `"exactly"` (patterns of degree d) or `"at_least"` (degree d or more).
-#' @return A ggplot2 object. Contrasts without a control sample have no net
-#'   percent; their number is reported with a message.
-#' @keywords internal
 cj_plot_degree_bars <- function(x, type = c("exactly", "at_least")) {
   type <- match.arg(type)
   d <- cj_describe(x)[[type]]
-  if (n_na <- sum(is.na(d$net_percent))) message(n_na, " contrast x degree rows have no control sample and are not plotted")
+  if (n_na <- sum(is.na(d$net_percent)))
+    message(n_na, " contrast x degree rows have no control sample and are not plotted")
   d <- d[!is.na(d$net_percent), ]
   m <- stats::aggregate(net_percent ~ stimulation + degree, d, mean)
   ggplot2::ggplot(m, ggplot2::aes(factor(.data$degree), .data$net_percent)) +
@@ -135,44 +100,7 @@ cj_plot_degree_bars <- function(x, type = c("exactly", "at_least")) {
                   y = "Net percent of parent (stimulated - control)")
 }
 
-#' Two-marker scatters coloured by pattern
-#'
-#' For every marker pair, plots the cells' fluorescence coloured by their exact
-#' pattern. Patterns come from `thresholds` (above is positive).
-#'
-#' @param cells Per-cell data frame with `sample_id` and one fluorescence column per marker.
-#' @param markers Marker names (at least two).
-#' @param thresholds Named numeric vector, names equal to `markers`.
-#' @param sample_id Optional single sample to plot; `NULL` pools all cells.
-#' @param max_cells Cells drawn at most; a larger table is randomly thinned with a message.
-#' @param seed Seed for the thinning.
-#' @return A ggplot2 object.
-#' @keywords internal
-cj_plot_pattern_scatter <- function(cells, markers, thresholds, sample_id = NULL, max_cells = 20000L,
-                                    seed = 1L) {
-  stopifnot(is.data.frame(cells), length(markers) >= 2L, identical(names(thresholds), markers),
-            all(markers %in% names(cells)))
-  if (!is.null(sample_id)) {
-    cells <- cells[cells$sample_id == sample_id, ]
-    if (!nrow(cells)) stop("no cells for sample_id ", sample_id, call. = FALSE)
-  }
-  if (nrow(cells) > max_cells) {
-    message("thinning ", nrow(cells), " cells to ", max_cells, " for plotting (seed ", seed, ")")
-    keep <- withr_seed(seed, sample.int(nrow(cells), max_cells))
-    cells <- cells[keep, ]
-  }
-  z <- sweep(as.matrix(cells[markers]), 2L, thresholds, `>`)
-  pattern <- apply(z, 1L, function(b) paste0(markers, ifelse(b, "+", "-"), collapse = " "))
-  pairs <- utils::combn(markers, 2L, simplify = FALSE)
-  d <- do.call(rbind, lapply(pairs, function(p)
-    data.frame(x = cells[[p[1]]], y = cells[[p[2]]], pair = paste(p, collapse = " vs "), pattern = pattern)))
-  ggplot2::ggplot(d, ggplot2::aes(.data$x, .data$y, colour = .data$pattern)) +
-    ggplot2::geom_point(size = 0.4, alpha = 0.5) +
-    ggplot2::facet_wrap(~pair, scales = "free") +
-    ggplot2::labs(x = NULL, y = NULL, colour = "Pattern")
-}
-
-# Run expr with a seed without changing the caller's RNG stream.
+# Run expr with a fixed seed without altering the caller's RNG stream.
 withr_seed <- function(seed, expr) {
   old <- if (exists(".Random.seed", globalenv())) get(".Random.seed", globalenv())
   on.exit(if (is.null(old)) rm(".Random.seed", envir = globalenv()) else assign(".Random.seed", old, globalenv()))
@@ -185,8 +113,7 @@ withr_seed <- function(seed, expr) {
 #' @param x,object A `cj_data` object.
 #' @param ... Unused.
 #' @return `print` returns `x` invisibly; `summary` returns a `summary.cj_data`
-#'   list (donors, visits, stimulations, contrasts without a control sample, N
-#'   range) that prints.
+#'   list that prints.
 #' @examples
 #' x <- cj_simulate(n_donors = 4, seed = 1)$data
 #' x

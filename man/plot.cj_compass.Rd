@@ -9,7 +9,7 @@
 \arguments{
 \item{x}{A \code{cj_compass} object from \code{\link[=cj_call_compass]{cj_call_compass()}}.}
 
-\item{...}{Passed to \code{cj_plot_compass()}.}
+\item{...}{Passed to COMPASS's \code{plot()} method (e.g. \code{group = ...}).}
 }
 \value{
 Invisible result of COMPASS \code{plot()}.

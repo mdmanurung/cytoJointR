@@ -99,17 +99,14 @@ test_that("the transform is applied before thresholding, and the gate fixes it",
   expect_error(cj_gate(bad, MK, s$samples, method = "quantile", transform = "none", control = "unstim"), "not finite")
 })
 
-test_that("cj_from_cells reproduces cj_from_events counts and brute-force intensity sums", {
+test_that("cj_from_cells reproduces per-cell pattern counts and brute-force intensity sums", {
   b <- build(transform = "asinh", cofactor = 5)
   x <- b$x
   th <- x$intensity$thresholds
-  ev_cells <- b$cells[c('sample_id', MK)]; ev_cells[MK] <- asinh(ev_cells[MK] / 5)
-  ref <- cytoJointR:::cj_from_events(ev_cells, MK, recode_control_for_test(b$samples), thresholds = th)
-  expect_identical(x$counts, ref$counts)
-  # sx, ss for every sample, pattern, marker: loop over cells
   for (id in x$samples$sample_id) {
     X <- cell_X(b, id, function(m) asinh(m / 5))
     code <- drop((X > rep(th, each = nrow(X))) %*% c(1, 2, 4)) + 1
+    expect_equal(unname(x$counts[id, ]), tabulate(code, nbins = 8L))
     for (k in 1:8) for (j in seq_along(MK)) {
       v <- X[code == k, j] - th[[j]]
       expect_equal(x$intensity$sx[id, k, j], sum(v), tolerance = 1e-9)
@@ -250,7 +247,7 @@ test_that("bootstrap: reproducible, keeps the RNG stream, intervals bracket and 
   nokeep <- cytoJointR:::cj_from_cells(b$cells, MK, b$samples, transform = "none", control = "unstim",
                           method = "quantile", keep_events = FALSE)
   expect_error(cytoJointR:::cj_scores_intensity(nokeep, n_boot = 5), "needs events")
-  expect_error(cytoJointR:::cj_scores_intensity(cytoJointR:::cj_example()), "cj_from_cells")
+  expect_error(cytoJointR:::cj_scores_intensity(cj_example()), "cj_data")
 })
 
 test_that("contrasts without a control are omitted with a message and listed", {
@@ -275,28 +272,6 @@ test_that("cj_subset keeps the intensity summaries of the kept samples", {
   all_fs <- suppressMessages(cytoJointR:::cj_scores_intensity(x))
   expect_equal(suppressMessages(cytoJointR:::cj_scores_intensity(sub))$nicr,
                all_fs$nicr[all_fs$parent_population == "CD8"])
-})
-
-test_that("wrappers fail clearly when the optional package is absent", {
-  b <- build()
-  local_mocked_bindings(has_pkg = function(pkg) FALSE)
-  expect_message(qs <- cytoJointR:::cj_quickstart(b$cells, MK, b$samples, gate = b$x$gate, run = "compass"),
-                 "not installed")
-  expect_named(qs, c("gate", "data", "description", "intensity"))
-})
-
-test_that("cj_quickstart returns gate, data, description, intensity and poly scores", {
-  b <- build()
-  qs <- cytoJointR:::cj_quickstart(b$cells, MK, b$samples, transform = "none", control = "unstim", method = "quantile",
-                      run = "poly", n_boot = 5)
-  expect_s3_class(qs$gate, "cj_gate")
-  expect_s3_class(qs$data, "cj_data")
-  expect_s3_class(qs$poly, "cj_call_poly")
-  expect_true("nicr_lo" %in% names(qs$intensity))
-  expect_error(cytoJointR:::cj_quickstart(b$cells, MK, b$samples, transform = "none", control = "unstim",
-                             method = "quantile", run = character(), fit = TRUE), "epsilon")
-  expect_error(cytoJointR:::cj_quickstart(b$cells, MK, b$samples, transform = "none", control = "unstim",
-                             method = "quantile", run = "polyicsflow"), "run must be a subset")
 })
 
 test_that("cj_call_compass runs end to end from cells and from cj_data", {

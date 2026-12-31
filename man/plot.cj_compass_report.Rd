@@ -9,7 +9,7 @@
 \arguments{
 \item{x}{A \code{cj_compass_report} object from \code{\link[=cj_report]{cj_report()}}.}
 
-\item{...}{Passed to \code{cj_plot_report()} (e.g. \code{score = "rms"}).}
+\item{...}{Passed to the report forest plot (e.g. \code{score = "rms"}, \code{order}, \code{max_rows}).}
 }
 \value{
 A \code{ggplot} object.

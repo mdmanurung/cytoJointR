@@ -1,28 +1,172 @@
-# Score layer: per-draw net scores for every contrast, and their summaries.
-# The score algebra of cj_score_reference() is vectorised over draws in
-# score_contrast() (tested equal to it); this file also summarises.
-# Docs: docs/04_SCORE_CONTRACT.md, 06_ATTRIBUTION_AND_OUTPUTS.md, 07_UNCERTAINTY_AND_GROUPS.md.
+# Score layer: scalar reference algebra (IPF counterfactual + signed attribution),
+# vectorised per-draw scoring engine, summaries, CCS support gate, and score plots.
 
 GLOBAL_SCORES <- c("RMS", "poly_absolute", "poly_marginal", "CPS", "CCS", "breadth")
 CONTRIBUTION_SCORES <- c("RMS", "CPS", "CCS")
-# CPS and CCS are defined on polyfunctional patterns only; RMS on any positive pattern.
 CONTRIBUTION_MIN_DEGREE <- c(RMS = 1L, CPS = 2L, CCS = 2L)
 SCORE_UNITS <- c(RMS = "fraction", poly_absolute = "fraction", poly_marginal = "fraction",
                  CPS = "conditional fraction", CCS = "fraction",
                  breadth = "functions per positive cell", marker_magnitude = "fraction")
 
-# Scores whose intervals are not calibrated under donor heterogeneity (generator B
-# coverage at most 0.34). They get `experimental = TRUE` and the label below.
 SCORE_EXPERIMENTAL <- "CCS"
 CCS_NOTE <- "CCS is experimental: not calibrated under donor heterogeneity; see ?cj_scores and vignette('glossary', package = 'cytoJointR')"
 score_label <- function(score) ifelse(score %in% SCORE_EXPERIMENTAL, paste0(score, " (experimental)"), score)
 
-# CCS support gate. CCS is reported only when the data determine the baseline dependence: both samples of the
-# contrast hold enough polyfunctional cells, and the control's polyfunctional mass is pinned down by the draws.
-# Defaults calibrated by scripts/55_calibrate-ccs-gate.R (runs/2026-11-03_ccs-gate/); see IMPLEMENTATION_STATUS.md.
 CCS_MIN_POLY_CELLS <- 20L
 CCS_MAX_CV <- 0.5
 CCS_GATE_DEFAULT <- list(min_poly_cells = CCS_MIN_POLY_CELLS, max_cv = CCS_MAX_CV)
+
+# Scalar IPF counterfactual: matches stimulated margins while preserving baseline log-linear dependence.
+cj_counterfactual <- function(p_u, p_s, bits, tol = 1e-10, max_iter = 10000L) {
+  stopifnot(is.matrix(bits), nrow(bits) == length(p_u),
+            length(p_u) == length(p_s), all(p_u > 0), all(p_s > 0),
+            all(is.finite(p_u)), all(is.finite(p_s)))
+  p_u <- p_u / sum(p_u); p_s <- p_s / sum(p_s)
+  target <- drop(crossprod(bits, p_s))
+  if (any(target <= 0 | target >= 1)) stop("Target margins must be interior")
+  q <- p_u
+  for (iter in seq_len(max_iter)) {
+    for (j in seq_len(ncol(bits))) {
+      plus <- bits[, j] == 1L
+      a <- sum(q[plus])
+      if (a <= 0 || a >= 1) stop("Baseline support inadequate")
+      q[plus] <- q[plus] * target[j] / a
+      q[!plus] <- q[!plus] * (1 - target[j]) / (1 - a)
+      q <- q / sum(q)
+    }
+    if (max(abs(drop(crossprod(bits, q)) - target)) < tol) return(q)
+  }
+  stop("IPF failed to converge")
+}
+
+# Deterministic scalar reference algebra for signed scores and exact pattern contributions.
+cj_score_reference <- function(p_u, p_s, bits, excess_u = NULL,
+                               excess_s = NULL, reference_weights = NULL,
+                               reference_scale = NULL) {
+  if (!is.matrix(bits) || !is.numeric(bits) || anyNA(bits) ||
+      !all(bits %in% 0:1) || ncol(bits) < 1L ||
+      nrow(bits) != 2^ncol(bits) || anyDuplicated(as.data.frame(bits)))
+    stop("bits must enumerate every exact binary pattern once")
+  K <- nrow(bits); J <- ncol(bits)
+  for (p in list(p_u, p_s)) {
+    if (!is.numeric(p) || length(p) != K || any(!is.finite(p)) ||
+        any(p <= 0) || abs(sum(p) - 1) > 1e-10)
+      stop("Supply normalized, strictly positive fitted pattern probabilities; no pseudocounts are added")
+  }
+  if (is.null(colnames(bits))) colnames(bits) <- paste0("marker", seq_len(J))
+  if (anyDuplicated(colnames(bits))) stop("Marker names must be unique")
+  p_cf <- cj_counterfactual(p_u, p_s, bits)
+  degree <- rowSums(bits); positive <- degree >= 1L; poly <- degree >= 2L
+  q_u <- sum(p_u[positive]); q_s <- sum(p_s[positive]); dp <- p_s - p_u
+  cps <- numeric(K)
+  cps[poly] <- p_s[poly] / q_s - p_u[poly] / q_u
+  rms <- ifelse(positive, dp, 0)
+  ccs <- ifelse(poly, p_s - p_cf, 0)
+  poly_absolute <- ifelse(poly, dp, 0)
+  poly_marginal <- ifelse(poly, p_cf - p_u, 0)
+  breadth <- degree * (p_s / q_s - p_u / q_u)
+  pattern_label <- pattern_labels(bits)
+  patterns <- data.frame(
+    pattern_id = drop(bits %*% 2^(seq_len(J) - 1L)), pattern = pattern_label,
+    degree = degree, p_u = p_u, p_s = p_s, p_cf = p_cf,
+    net_pattern = dp, RMS = rms, CPS = cps, CCS = ccs,
+    poly_absolute = poly_absolute, poly_marginal = poly_marginal,
+    coordination_residual = p_s - p_cf, breadth = breadth)
+  global <- c(RMS = sum(rms), poly_absolute = sum(poly_absolute),
+              poly_marginal = sum(poly_marginal),
+              CPS = sum(cps), CCS = sum(ccs), breadth = sum(breadth))
+  markers <- data.frame(marker = colnames(bits),
+                        magnitude = drop(crossprod(bits, dp)))
+  intensity <- NULL
+  if (xor(is.null(excess_u), is.null(excess_s)))
+    stop("Supply both condition-specific excess matrices")
+  if (is.null(excess_u) && !is.null(reference_weights))
+    stop("FIS reference weights require both excess matrices")
+  if (!is.null(reference_scale) && is.null(reference_weights))
+    stop("Standardized FIS requires fixed reference weights")
+  if (!is.null(reference_scale)) {
+    if (!is.numeric(reference_scale) || length(reference_scale) != J ||
+        !identical(names(reference_scale), colnames(bits)) ||
+        any(!is.finite(reference_scale)) || any(reference_scale <= 0))
+      stop("Reference scales must be finite positive values named in marker order")
+  }
+  if (!is.null(excess_u)) {
+    for (x in list(excess_u, excess_s)) {
+      if (!is.matrix(x) || !is.numeric(x) || !identical(dim(x), c(K, J)) ||
+          any(!is.finite(x)) || any(x < 0) || any(x[bits == 0] != 0))
+        stop("Excess must be finite nonnegative K by J matrices, zero at marker-negative patterns")
+    }
+    burden_u <- sweep(excess_u, 1L, p_u, `*`)
+    burden_s <- sweep(excess_s, 1L, p_s, `*`)
+    net <- burden_s - burden_u
+    frequency <- sweep((excess_s + excess_u) / 2, 1L, dp, `*`)
+    strength <- sweep(excess_s - excess_u, 1L, (p_s + p_u) / 2, `*`)
+    markers$burden_u <- colSums(burden_u)
+    markers$burden_s <- colSums(burden_s)
+    markers$NICR <- colSums(net)
+    markers$Poly_NICR <- colSums(net[poly, , drop = FALSE])
+    markers$frequency_contribution <- colSums(frequency)
+    markers$intensity_contribution <- colSums(strength)
+    markers$FIS <- NA_real_
+    markers$FIS_standardized <- NA_real_
+    fis_contribution <- fis_standardized_contribution <- matrix(NA_real_, K, J)
+    if (!is.null(reference_weights)) {
+      w <- reference_weights
+      if (!is.matrix(w) || !is.numeric(w) || !identical(dim(w), c(K, J)) ||
+          any(!is.finite(w)) || any(w < 0) || any(w[bits == 0] != 0) ||
+          any(abs(colSums(w) - 1) > 1e-10))
+        stop("Fixed FIS weights must be nonnegative K by J, zero for negative states, columns sum to one")
+      fis_contribution <- w * (excess_s - excess_u)
+      markers$FIS <- colSums(fis_contribution)
+      if (!is.null(reference_scale)) {
+        fis_standardized_contribution <- sweep(fis_contribution, 2L, reference_scale, `/`)
+        markers$FIS_standardized <- colSums(fis_standardized_contribution)
+      }
+    }
+    intensity <- data.frame(
+      pattern_id = rep(patterns$pattern_id, times = J),
+      pattern = rep(pattern_label, times = J),
+      marker = rep(colnames(bits), each = K),
+      degree = rep(degree, times = J),
+      marker_positive = as.vector(bits) == 1L,
+      excess_u = as.vector(excess_u), excess_s = as.vector(excess_s),
+      net_burden = as.vector(net),
+      frequency_contribution = as.vector(frequency),
+      intensity_contribution = as.vector(strength),
+      FIS_contribution = as.vector(fis_contribution),
+      FIS_standardized_contribution = as.vector(fis_standardized_contribution))
+    intensity <- intensity[intensity$marker_positive, , drop = FALSE]
+  }
+  list(global = global, patterns = patterns, markers = markers,
+       intensity = intensity,
+       diagnostics = list(q_u = q_u, q_s = q_s,
+                          ipf_margin_error = max(abs(crossprod(bits, p_cf - p_s)))))
+}
+
+cj_scores_from_probs <- function(p_u, p_s, bits, min_functional = NULL) {
+  if (!is.null(min_functional))
+    warning("min_functional is deprecated and ignored; inspect q_u/q_s and support diagnostics")
+  g <- cj_score_reference(p_u, p_s, bits)$global
+  c(magnitude = g[["RMS"]], poly_absolute = g[["poly_absolute"]],
+    poly_conditional = g[["CPS"]], coordination = g[["CCS"]],
+    breadth = g[["breadth"]])
+}
+
+cj_summarize_signed <- function(draws, epsilon, level = 0.95) {
+  if (!is.numeric(draws) || !length(draws) || any(!is.finite(draws)))
+    stop("Draws must be a nonempty finite numeric vector; resolve missing/failed draws explicitly")
+  if (length(epsilon) != 1L || !is.finite(epsilon) || epsilon < 0)
+    stop("Supply one prespecified nonnegative epsilon on the score scale")
+  if (length(level) != 1L || !is.finite(level) || level <= 0 || level >= 1)
+    stop("level must be between zero and one")
+  bounds <- stats::quantile(draws, c((1 - level) / 2, (1 + level) / 2), names = FALSE)
+  c(estimate = mean(draws), lower = bounds[1], upper = bounds[2],
+    epsilon = epsilon,
+    p_positive = mean(draws > epsilon),
+    p_negative = mean(draws < -epsilon),
+    p_negligible = mean(abs(draws) <= epsilon),
+    n_draws = length(draws), n_invalid = 0)
+}
 
 check_ccs_gate <- function(gate) {
   if (is.null(gate)) return(invisible(gate))
@@ -34,9 +178,6 @@ check_ccs_gate <- function(gate) {
   invisible(gate)
 }
 
-# One row per contrast: `status` ("not_estimable", "support_unknown" or NA when CCS is reportable or the
-# contrast has no control) and `reason`. NULL when the gate is off. Counts need a cj_fit; draws alone give
-# "support_unknown".
 ccs_gate_table <- function(x, d, gate) {
   if (is.null(gate)) return(NULL)
   ct <- d$contrasts
@@ -49,7 +190,7 @@ ccs_gate_table <- function(x, d, gate) {
     out$reason[!is.na(u_row)] <- "polyfunctional cell counts need a cj_fit; cj_draws has no counts"
     return(out)
   }
-  cells <- rowSums(x$data$counts[d$samples$sample_id, poly, drop = FALSE])  # by sample row of d$p
+  cells <- rowSums(x$data$counts[d$samples$sample_id, poly, drop = FALSE])
   for (i in which(!is.na(u_row))) {
     mass <- rowSums(matrix(d$p[, u_row[i], poly], dim(d$p)[1L]))
     cv <- stats::sd(mass) / mean(mass)
@@ -68,8 +209,6 @@ ccs_gate_table <- function(x, d, gate) {
   out
 }
 
-# Apply the gate table to the CCS rows of a score table: status and reason are set and the value columns blanked.
-# Adds `reason` (NA when nothing is withheld). Rows are never dropped.
 apply_ccs_gate <- function(out, tab, value_cols) {
   out$reason <- NA_character_
   if (is.null(tab)) return(out)
@@ -82,21 +221,18 @@ apply_ccs_gate <- function(out, tab, value_cols) {
   out
 }
 
-# Accept a cj_draws or a cj_fit; return the cj_draws.
 as_draws <- function(x) {
   if (inherits(x, "cj_fit")) return(x$draws)
   if (inherits(x, "cj_draws")) return(x)
   stop("x must be a cj_draws or a cj_fit", call. = FALSE)
 }
 
-# "marker_magnitude:IFNG" -> list(score, marker); other names have no marker.
 split_score_col <- function(cn) {
   has_marker <- grepl(":", cn, fixed = TRUE)
   list(score = sub(":.*$", "", cn),
        marker = ifelse(has_marker, sub("^[^:]*:", "", cn), NA_character_))
 }
 
-# Epsilon must be named per score; a missing or negative entry is an error.
 check_epsilon <- function(epsilon, needed) {
   if (!is.numeric(epsilon) || is.null(names(epsilon)))
     stop("epsilon must be a named numeric vector, one entry per score: ",
@@ -109,13 +245,7 @@ check_epsilon <- function(epsilon, needed) {
   epsilon
 }
 
-# Per-draw engine -----------------------------------------------------------
-
-# IPF on all draws at once: Pu, Ps are [draw x pattern], rows sum to 1.
-# Same algorithm and tolerance as cj_counterfactual(); a draw stops updating
-# at the sweep where it converges, so results match the scalar path. Returns
-# Q [draw x pattern] and ok [draw]; ok is FALSE where the scalar path errors
-# (invalid input, non-interior margins, no support, no convergence).
+# Vectorised IPF over all draws of one contrast.
 ipf_draws <- function(Pu, Ps, bits, tol = 1e-10, max_iter = 10000L) {
   nd <- nrow(Pu); J <- ncol(bits)
   target <- Ps %*% bits
@@ -142,13 +272,10 @@ ipf_draws <- function(Pu, Ps, bits, tol = 1e-10, max_iter = 10000L) {
     ok[act[bad]] <- FALSE
     act <- act[!bad & !done]
   }
-  ok[act] <- FALSE  # still iterating at max_iter
+  ok[act] <- FALSE
   list(Q = Q, ok = ok)
 }
 
-# cj_score_reference() algebra for all draws of one contrast. Returns G
-# [draw x score column], status per draw and (keep_patterns) contrib
-# [draw x pattern x RMS/CPS/CCS]. Failed-IPF draws stay as NA rows.
 score_contrast <- function(Pu, Ps, bits, keep_patterns = FALSE) {
   Pu <- Pu / rowSums(Pu); Ps <- Ps / rowSums(Ps)
   ipf <- ipf_draws(Pu, Ps, bits)
@@ -179,11 +306,6 @@ score_contrast <- function(Pu, Ps, bits, keep_patterns = FALSE) {
   list(G = G, status = status, contrib = contrib)
 }
 
-# For each contrast: G [draw x score column] and per-draw failure status.
-# With keep_patterns, also contrib [draw x pattern x RMS/CPS/CCS].
-# Memoised on the last input: cj_scores(), cj_scores_patterns(), cj_scores_markers() and
-# cj_visit_change() on the same draws share one pass.
-# ponytail: single-slot cache; use a keyed cache if alternating objects matter.
 .engine_cache <- new.env(parent = emptyenv())
 
 score_engine <- function(d, keep_patterns = FALSE) {
@@ -206,7 +328,6 @@ compute_engine <- function(d, keep_patterns) {
   cols <- c(GLOBAL_SCORES, paste0("marker_magnitude:", d$markers))
   out <- lapply(seq_len(nrow(ct)), function(i) {
     if (is.na(u_row[i])) return(list(available = FALSE, cols = cols))
-    # The control row is read from the same draw as the stimulated row.
     r <- score_contrast(matrix(p[, u_row[i], ], dim(p)[1L]),
                         matrix(p[, s_row[i], ], dim(p)[1L]), d$bits, keep_patterns)
     colnames(r$G) <- cols
@@ -220,45 +341,6 @@ contrast_keys <- function(ct) {
   ct[, c("contrast_id", "donor_id", "visit", "parent_population", "stimulation")]
 }
 
-#' Per-draw net scores for every contrast
-#'
-#' Evaluates every score within each posterior draw, using the stimulated
-#' sample and its control sample from the same draw. A control shared by
-#' several stimulations therefore gives identical draws to each of its
-#' contrasts. The counterfactual (IPF) is solved in every draw.
-#'
-#' A draw whose computation fails is kept as a row with `status` `"ipf_failed"`
-#' (or `"score_failed"`) and `value` `NA`; it is never dropped. A contrast with
-#' no control sample gets rows with `status` `"unavailable"`.
-#'
-#' @section CCS support gate:
-#' CCS is reported only when the data determine the baseline dependence it
-#' measures. Per-donor CCS is not identifiable at rare-response sparsity: the
-#' counterfactual (IPF) amplifies the control's polyfunctional mass, and with
-#' few polyfunctional cells the prior sets that mass. A contrast passes when
-#' (1) the control and the stimulated sample each hold at least
-#' `min_poly_cells` observed polyfunctional cells (degree 2 or more), and
-#' (2) the posterior coefficient of variation (SD over mean) of the control's
-#' polyfunctional mass is at most `max_cv`. Counts come from `x$data` when `x`
-#' is a `cj_fit`. A `cj_draws` has no counts, so its CCS rows get `status`
-#' `"support_unknown"`.
-#'
-#' A contrast that fails keeps its CCS rows with `status` `"not_estimable"`,
-#' a `reason` (for example `"control polyfunctional cells 0 < 20"`) and
-#' `NA` values. Rows are never dropped. `experimental` stays `TRUE`: a CCS that
-#' passes is still not calibrated under every donor heterogeneity. The defaults,
-#' `min_poly_cells = 20` and `max_cv = 0.5`, come from
-#' `scripts/55_calibrate-ccs-gate.R` in the reproducibility repository.
-#'
-#' @param x A `cj_draws` or `cj_fit`.
-#' @param ccs_gate The CCS support gate, a list with `min_poly_cells` and
-#'   `max_cv`, or `NULL` to switch it off. See the section "CCS support gate".
-#' @return A data frame with columns `draw_id`, `contrast_id`, `score`,
-#'   `marker` (only for `marker_magnitude`), `value`, `status`, `reason`, `experimental`.
-#'   Scores are `RMS`, `poly_absolute`, `poly_marginal`, `CPS`, `CCS`, `breadth` and
-#'   `marker_magnitude`. Values are signed and never clipped. `experimental` is
-#'   `TRUE` for `CCS`, which is not calibrated under donor heterogeneity.
-#' @keywords internal
 cj_score_draws <- function(x, ccs_gate = CCS_GATE_DEFAULT) {
   check_ccs_gate(ccs_gate)
   d <- as_draws(x)
@@ -278,11 +360,7 @@ cj_score_draws <- function(x, ccs_gate = CCS_GATE_DEFAULT) {
   apply_ccs_gate(out, ccs_gate_table(x, d, ccs_gate), "value")
 }
 
-# Summarise the columns of G (draws x scores) into one row per column.
-# Failed draws are counted and reported, never silently removed: above
-# `max_failure` the summary is withheld.
 summarise_columns <- function(cols, G, bad, eps, level, max_failure) {
-  # eps: one epsilon per column (named by nothing, aligned to cols).
   sc <- split_score_col(cols)
   na_row <- c(estimate = NA, lower = NA, upper = NA, epsilon = NA, p_positive = NA,
               p_negative = NA, p_negligible = NA)
@@ -302,63 +380,6 @@ summarise_columns <- function(cols, G, bad, eps, level, max_failure) {
              level = level, status = status, units = unname(SCORE_UNITS[sc$score]))
 }
 
-#' Signed score summaries per contrast
-#'
-#' Posterior mean, equal-tailed interval and the three epsilon probabilities
-#' for every score of every contrast, from [cj_summarize_signed()].
-#' `p_positive` is P(score > epsilon), `p_negative` is P(score < -epsilon) and
-#' `p_negligible` is P(|score| <= epsilon); they sum to one. Intervals come
-#' from the per-draw values of the score itself.
-#'
-#' @section Score definitions:
-#' Let \eqn{p_S} and \eqn{p_U} be the aligned posterior pattern probability
-#' vectors (over all \eqn{2^J} exact Boolean patterns) for a donor's stimulated
-#' and matched control samples, \eqn{d_k \in \{0, \dots, J\}} the degree
-#' (number of positive markers) of pattern \eqn{k}, \eqn{q_c = \sum_{d_k \ge 1} p_{ck}}
-#' the total positive fraction in condition \eqn{c \in \{S, U\}}, and
-#' \eqn{p_{\mathrm{cf}}} the counterfactual distribution matching \eqn{p_S}'s
-#' marginal marker rates under \eqn{p_U}'s odds-ratio dependence structure
-#' (computed by iterative proportional fitting via [cj_counterfactual()]):
-#'
-#' | Score | Formula | Units | Estimand |
-#' |---|---|---|---|
-#' | `RMS` | \eqn{q_S - q_U} | fraction | Net response magnitude (any marker positive) |
-#' | `poly_absolute` | \eqn{\sum_{d_k \ge 2} (p_{Sk} - p_{Uk})} | fraction | Net absolute polyfunctional cell fraction |
-#' | `poly_marginal` | \eqn{\sum_{d_k \ge 2} (p_{\mathrm{cf},k} - p_{Uk})} | fraction | Polyfunctional shift explained by marginal marker changes alone |
-#' | `CPS` | \eqn{\sum_{d_k \ge 2} (p_{Sk}/q_S - p_{Uk}/q_U)} | conditional fraction | Conditional polyfunctionality shift among positive cells |
-#' | `CCS` | \eqn{\sum_{d_k \ge 2} (p_{Sk} - p_{\mathrm{cf},k})} | fraction | Co-expression coordination shift beyond marginals (**experimental**) |
-#' | `breadth` | \eqn{\sum_{d_k \ge 1} d_k (p_{Sk}/q_S - p_{Uk}/q_U)} | functions per positive cell | Net mean functional degree among positive cells |
-#' | `marker_magnitude` | \eqn{\sum_{b_{kj}=1} (p_{Sk} - p_{Uk})} | fraction | Net marginal fraction positive for marker \eqn{j} |
-#'
-#' All scores are signed and never clipped at zero.
-#'
-#' @section Lifecycle:
-#' `RMS`, `poly_absolute`, `poly_marginal`, `CPS`, `breadth`, and
-#' `marker_magnitude` are **stable** in v1.0.0. `CCS` is **experimental**: no
-#' model calibrated its intervals under marker-specific donor heterogeneity
-#' (coverage 0.27–0.39 of nominal 0.90), so its intervals and signs should not
-#' be treated as calibrated.
-#'
-#' @param x A `cj_draws` or `cj_fit`.
-#' @param epsilon Named numeric vector, one nonnegative entry per score in
-#'   `RMS`, `poly_absolute`, `poly_marginal`, `CPS`, `CCS`, `breadth`,
-#'   `marker_magnitude`, on that score's units. There is no default.
-#' @param level Probability mass of the credible interval.
-#' @param max_failure Largest tolerated fraction of failed draws per contrast.
-#'   Above it the summary is withheld and `status` says so. Failed draws are
-#'   counted in `n_failed` and `failure_fraction`, never hidden.
-#' @param ccs_gate The CCS support gate, a list with `min_poly_cells` and
-#'   `max_cv`, or `NULL` to switch it off. See [cj_score_draws()].
-#' @return A data frame, one row per contrast, score and marker, with
-#'   `estimate`, `lower`, `upper`, `epsilon`, `p_positive`, `p_negative`,
-#'   `p_negligible`, `n_draws`, `n_failed`, `failure_fraction`, `status`
-#'   (`ok`, `ok_with_failed_draws`, `failure_tolerance_exceeded`,
-#'   `unavailable`, `not_estimable`, `support_unknown`), `reason` (why the CCS
-#'   gate withheld the row, else `NA`), `units` and `experimental`. `experimental` is `TRUE` for
-#'   `CCS`, and a call that returns `CCS` rows emits one message saying so:
-#'   CCS is not calibrated under donor heterogeneity (see
-#'   `IMPLEMENTATION_STATUS.md`). Silence it with [suppressMessages()].
-#' @keywords internal
 cj_scores_global <- function(x, epsilon, level = 0.9, max_failure = 0.01, ccs_gate = CCS_GATE_DEFAULT) {
   check_ccs_gate(ccs_gate)
   d <- as_draws(x)
@@ -380,17 +401,6 @@ cj_scores_global <- function(x, epsilon, level = 0.9, max_failure = 0.01, ccs_ga
   out
 }
 
-#' Marker-wise magnitude views (overlapping)
-#'
-#' Net marginal frequency of each functional marker per contrast. A cell
-#' positive for several markers counts in each of them, so these views
-#' overlap and do not sum to RMS or any other global score.
-#'
-#' @inheritParams cj_scores
-#' @param epsilon One nonnegative number on the fraction scale.
-#' @return A data frame like [cj_scores()] for `marker_magnitude`, plus
-#'   `overlapping = TRUE`.
-#' @keywords internal
 cj_scores_markers <- function(x, epsilon, level = 0.9, max_failure = 0.01) {
   if (length(epsilon) != 1L) stop("epsilon must be one number", call. = FALSE)
   d <- as_draws(x)
@@ -409,32 +419,6 @@ cj_scores_markers <- function(x, epsilon, level = 0.9, max_failure = 0.01) {
   out
 }
 
-#' Exact-pattern contributions to a global score
-#'
-#' Each exact pattern's signed contribution to RMS, CPS or CCS, per contrast.
-#' Contributions are computed per draw and sum to the global score in every
-#' draw, so posterior means add up to the global mean. Interval bounds and
-#' medians do not add up; never sum them.
-#'
-#' Patterns that contribute zero by definition are left out: degree 0 for
-#' all scores, and degree 1 for CPS and CCS. CPS contributions are changes in
-#' positive-cell shares, so single-positive patterns still shape the
-#' denominators.
-#'
-#' @param x A `cj_draws` or `cj_fit`.
-#' @param score One or more of `"RMS"`, `"CPS"`, `"CCS"`.
-#' @param epsilon Named numeric vector with one nonnegative entry per `score`.
-#' @param level Probability mass of the credible interval.
-#' @param max_failure As in [cj_scores()].
-#' @param ccs_gate The CCS support gate, as in [cj_scores()]. It acts on the
-#'   `"CCS"` rows only.
-#' @return A data frame, one row per contrast, score and pattern, with the
-#'   full state label `pattern`, `degree`, posterior means `p_U_mean` and
-#'   `p_S_mean`, `estimate`, `lower`, `upper`, the epsilon probabilities and
-#'   `status`, `reason` (as in [cj_scores()]) and `experimental` (`TRUE` for `CCS`,
-#'   which is not calibrated under donor heterogeneity). For a `cj_fit` it also has the raw counts `n_U`, `n_S`
-#'   and the parent totals `N_U`, `N_S`.
-#' @keywords internal
 cj_scores_patterns <- function(x, score = c("RMS", "CPS", "CCS"), epsilon, level = 0.9,
                                max_failure = 0.01, ccs_gate = CCS_GATE_DEFAULT) {
   score <- match.arg(score, several.ok = TRUE)
@@ -452,7 +436,7 @@ cj_scores_patterns <- function(x, score = c("RMS", "CPS", "CCS"), epsilon, level
     e <- eng[[i]]
     k <- which(degree >= CONTRIBUTION_MIN_DEGREE[[sc]])
     cols <- labels[k]
-    G <- if (e$available) matrix(e$contrib[, k, sc], dim(e$contrib)[1L])  # keep a matrix when one pattern remains
+    G <- if (e$available) matrix(e$contrib[, k, sc], dim(e$contrib)[1L])
     cell <- summarise_columns(cols, G, if (e$available) e$status != "ok",
                              rep(epsilon[[sc]], length(cols)), level, max_failure)
     cell$score <- sc
@@ -480,55 +464,64 @@ cj_scores_patterns <- function(x, score = c("RMS", "CPS", "CCS"), epsilon, level
   out$experimental <- out$score %in% SCORE_EXPERIMENTAL
   out <- apply_ccs_gate(out, if ("CCS" %in% score) ccs_gate_table(x, d, ccs_gate),
                         c("estimate", "lower", "upper", "p_positive", "p_negative", "p_negligible"))
-  out[order(out$contrast_id, out$score, out$degree, out$pattern), ]
+  out <- out[order(out$contrast_id, out$score, out$degree, out$pattern), ]
+  class(out) <- c("cj_scores", "data.frame")
+  out
 }
 
-#' Synthetic posterior draws for examples and tests
-#'
-#' Builds a small `cj_draws` with log-normal perturbation of known pattern
-#' probabilities. Not a model fit.
-#'
-#' @param n_donors Number of donors.
-#' @param n_draws Number of draws.
-#' @param markers Functional marker names.
-#' @param effect Shift per visit on the log-odds scale; use a negative value for
-#'   a suppressive stimulation.
-#' @param visits Visit labels; the second visit has twice the shift.
-#' @param stimulations Stimulation names; each shares the donor's control.
-#' @param missing_control Contrast ids whose `control_sample_id` is set to `NA`.
-#' @param seed Random seed.
-#' @return A `cj_draws` object.
-#' @keywords internal
-cj_example_draws <- function(n_donors = 3, n_draws = 200, markers = c("IFNG", "TNF", "IL2"),
-                             effect = 1, visits = c("v1", "v2"),
-                             stimulations = c("CMV", "SEB"), missing_control = character(),
-                             seed = 1) {
-  n_donor <- n_donors
-  n_draw <- n_draws
-  set.seed(seed)
-  bits <- cj_bits(markers)
-  grid <- expand.grid(donor_id = paste0("D", seq_len(n_donor)), visit = visits,
-                      condition = c(CONTROL_CONDITION, stimulations),
-                      stringsAsFactors = FALSE)
-  grid$visit <- factor(grid$visit, levels = visits)
-  grid$sample_id <- paste(grid$donor_id, grid$visit, grid$condition, sep = "_")
-  samples <- data.frame(sample_id = grid$sample_id, donor_id = grid$donor_id,
-                        visit = grid$visit, parent_population = "CD4",
-                        condition = grid$condition, N = 1000, stringsAsFactors = FALSE)
-  contrasts <- derive_contrasts(samples)
-  contrasts$control_sample_id[contrasts$contrast_id %in% missing_control] <- NA_character_
-  # Log-linear base: negative main effects, one positive pairwise interaction.
-  shift <- ifelse(samples$condition == CONTROL_CONDITION, 0,
-                  effect * as.integer(samples$visit))
-  inter <- bits[, 1] * bits[, 2]
-  base <- t(vapply(shift, function(s) drop(bits %*% rep(-2 + s, length(markers))) + 0.5 * inter,
-                   numeric(nrow(bits))))
-  logp <- array(rep(base, each = n_draw), c(n_draw, nrow(samples), nrow(bits)))
-  logp <- logp + array(rnorm(length(logp), sd = 0.1), dim(logp))
-  p <- exp(logp)
-  p <- p / array(apply(p, c(1, 2), sum), dim(p))
-  dimnames(p) <- list(NULL, samples$sample_id, pattern_labels(bits))
-  new_cj_draws(p, samples, contrasts, bits,
-               list(engine_id = "synthetic", model_id = "example", seed = as.integer(seed),
-                    n_draws = as.integer(n_draw), draw_kind = "in_sample_donor_conditional"))
+# Score plots (invoked via plot.cj_scores()).
+pattern_order <- function(p) {
+  u <- unique(p[, c("pattern", "degree")])
+  u$pattern[order(u$degree, u$pattern)]
+}
+
+cj_plot_forest <- function(scores, score = c("RMS", "poly_absolute", "CPS", "CCS")) {
+  s <- scores[scores$score %in% score, ]
+  s$panel <- ifelse(is.na(s$marker), score_label(s$score), paste0(s$score, ": ", s$marker))
+  n_na <- length(unique(s$contrast_id[s$status == "unavailable"]))
+  n_fail <- length(unique(s$contrast_id[s$status == "failure_tolerance_exceeded"]))
+  n_gate <- length(unique(s$contrast_id[s$status %in% c("not_estimable", "support_unknown")]))
+  s <- s[!s$status %in% c("unavailable", "failure_tolerance_exceeded", "not_estimable", "support_unknown") &
+           !is.na(s$estimate), ]
+  ggplot2::ggplot(s, ggplot2::aes(x = .data$estimate, y = .data$contrast_id)) +
+    ggplot2::geom_vline(xintercept = 0, colour = "grey40") +
+    ggplot2::geom_vline(ggplot2::aes(xintercept = .data$epsilon), linetype = "dashed",
+                        colour = "grey60") +
+    ggplot2::geom_vline(ggplot2::aes(xintercept = -.data$epsilon), linetype = "dashed",
+                        colour = "grey60") +
+    ggplot2::geom_errorbar(ggplot2::aes(xmin = .data$lower, xmax = .data$upper),
+                           orientation = "y", width = 0.25) +
+    ggplot2::geom_point() +
+    ggplot2::facet_wrap(~ panel, scales = "free_x") +
+    ggplot2::labs(x = "net score (posterior mean and credible interval)", y = NULL,
+                  caption = paste0("Not shown: unavailable (no control sample) ", n_na,
+                                   "; failed-draw tolerance exceeded ", n_fail,
+                                   if (n_gate) paste0("; CCS withheld by the support gate ", n_gate)))
+}
+
+pattern_plot_data <- function(patterns, score) {
+  if (length(unique(patterns$score)) > 1L && is.null(score))
+    stop("patterns holds several scores; set score", call. = FALSE)
+  if (!is.null(score)) patterns <- patterns[patterns$score == score, ]
+  patterns <- patterns[patterns$status != "unavailable", ]
+  patterns$pattern <- factor(patterns$pattern, levels = rev(pattern_order(patterns)))
+  patterns
+}
+
+plot_score_title <- function(pd) {
+  if (any(pd$score %in% SCORE_EXPERIMENTAL)) paste(unique(score_label(pd$score)), collapse = ", ")
+}
+
+cj_plot_response_heatmap <- function(patterns, value = c("p_positive", "estimate"), score = NULL) {
+  value <- match.arg(value)
+  pd <- pattern_plot_data(patterns, score)
+  g <- ggplot2::ggplot(pd, ggplot2::aes(x = .data$donor_id, y = .data$pattern,
+                                        fill = .data[[value]])) +
+    ggplot2::geom_tile() +
+    ggplot2::facet_grid(~ stimulation + visit, scales = "free_x", space = "free_x") +
+    ggplot2::labs(x = "donor", y = NULL, title = plot_score_title(pd))
+  if (value == "p_positive")
+    return(g + ggplot2::scale_fill_viridis_c(limits = c(0, 1), name = "P(contribution > epsilon)"))
+  m <- max(abs(pd$estimate), na.rm = TRUE)
+  g + ggplot2::scale_fill_gradient2(limits = c(-m, m), name = "posterior mean")
 }

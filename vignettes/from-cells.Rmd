@@ -10,24 +10,22 @@ vignette: >
 ```{r setup, include = FALSE}
 knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 7, fig.height = 4)
 library(cytoJointR)
-# Optional packages: chunks that need them run only when they are installed.
 has_pkg <- function(p) nzchar(system.file(package = p)) && requireNamespace(p, quietly = TRUE)
 has_compass <- has_pkg("COMPASS")
 ```
 
-This vignette goes from one row per event to gated patterns, fast
-empirical-Bayes polyfunctionality calling (`cj_call_poly()`), optional COMPASS
-calls and concordance reports, and the fluorescence-aware scores of cytoJointR.
-It uses simulated cells, so the true gate is known (fluorescence 0).
+This vignette goes from event-level fluorescence to gated patterns,
+fluorescence-aware scores, fast empirical-Bayes polyfunctionality calling
+(`cj_call_poly()`), and optional COMPASS concordance reports.
 Optional packages (COMPASS: `r if (has_compass) "installed" else "not installed, its chunk is shown but not run"`)
 are checked at run time.
 
 ## Cells and samples
 
 `cells` has one row per event: `sample_id` and one fluorescence column per
-marker. Events must already be inside the parent population (for example live
-CD4 T cells). `samples` has one row per sample with `donor_id`, `visit` (a factor
-with explicit levels), `parent_population` and `condition`.
+marker, already gated to the parent population (for example live CD4 T cells).
+`samples` has one row per sample with `donor_id`, `visit` (a factor with
+explicit levels), `parent_population`, and `condition`.
 
 ```{r data}
 sim <- cj_simulate(type = "cells", n_donors = 10, cells_per_sample = 1500, seed = 1)
@@ -40,190 +38,102 @@ head(cells[c("sample_id", markers)], 3)
 table(samples$condition)
 ```
 
-### Cells from FCS files or a GatingSet
+### Reading pre-gated FCS files
 
-Two readers build `cells` from cytometry files. `cj_read_fcs()` reads one FCS
-file per sample, applies the file's own spillover matrix and keeps the chosen
-markers, by channel name or exact channel description. The files must hold the
-parent population only, for example CD4 T cells exported from FlowJo.
-`cj_data(gs, node = "CD4", markers = ..., events = TRUE)` extracts the events of
-one gated population of a flowWorkspace `GatingSet`, for data gated in FlowJo
-(imported with CytoML) or with an openCyto template. Neither reader transforms;
-choose the transform in `cj_gate()`, and use `transform = "none"` for GatingSet
-data that are already transformed.
+`cj_read_fcs()` reads one pre-gated FCS file per sample, applies each file's
+spillover matrix, and extracts the requested markers by channel name or exact
+channel description. Choose the transform in `cj_gate()`:
 
 ```{r read, eval = FALSE}
 files <- list.files("exports/CD4", pattern = "\\.fcs$", full.names = TRUE)
 cells <- cj_read_fcs(files, c(IFNG = "IFNg BV421", TNF = "TNFa PE", IL2 = "IL2 APC"))
-cells <- cj_data(gs, node = "CD4",
-                 markers = c(IFNG = "IFNg BV421", TNF = "TNFa PE", IL2 = "IL2 APC"),
-                 events = TRUE)
 ```
 
-The simulator calls the unstimulated sample `"unstim"`. The package wants
-`"control"` internally, so every function takes `control = "unstim"` and
-recodes it.
+The simulator names unstimulated controls `"unstim"`. Pass `control = "unstim"`
+so `cj_gate()` and `cj_data()` recode them cleanly.
 
 ## Gate
 
-`cj_gate()` finds one threshold per marker on all control events pooled over
-donors. The transform must be stated: `"none"` means these cells are already on
-the analysis scale. For raw fluorescence use `transform = "asinh"` with a
-`cofactor`, or pass a function.
+`cj_gate()` finds one threshold per marker on all control events pooled across
+donors (or per batch with `by = "<batch column>"`). The transform must be
+stated explicitly: `"none"` when already transformed, `"asinh"` with a numeric
+`cofactor` or `cofactor = "auto"`, or a custom function.
 
 ```{r gate}
 gate <- cj_gate(cells, markers, samples, transform = "none", control = "unstim")
 gate
 ```
 
-The default `"tail"` method runs in base R. It takes the main peak of the
-pooled control density as the negative population and puts the cut 3.09 spreads
-above it. `method = "quantile"` takes a control quantile. `method = "mindensity"`
-calls `openCyto::gate_mindensity()` when openCyto is installed (otherwise it
-warns and uses the quantile). `thresholds = c(IFNG = 0.3, ...)` sets them by hand.
-Always look at the gate.
+The default `"tail"` method locates the main peak of the pooled control density
+and places the cut 3.09 lower-half spreads above the mode. `"quantile"` takes a
+control quantile (`probs = 0.999`), `"mindensity"` calls
+`openCyto::gate_mindensity()` when `openCyto` is installed (falling back to
+`"quantile"` otherwise), and `thresholds = c(...)` applies manual cuts.
 
 ```{r gate-plot}
 plot(gate)
 ```
 
-Here the true gate is 0. The tail gate misclassifies
+Here the true gate is 0; the tail gate misclassifies
 `r sprintf("%.2f%%", 100 * mean(unlist(lapply(markers, function(m) (cells[[m]] > gate$thresholds[[m]]) != (cells[[m]] > 0)))))`
-of cells against it.
+of cells.
 
-### When the control is not a clean Gaussian peak
+### Raw fluorescence, batch shifts, and QC flags
 
-The tail gate reads the negative peak from its lower half. It fails when the
-upper tail is heavy or when batches shift the channel offset. Three options
-address that, and each reads control events only.
+For raw linear fluorescence with staining-batch offsets, pass
+`transform = "asinh"`, `cofactor = "auto"` (sets each marker's cofactor to 3x
+its raw negative-peak lower-half spread), and `by = "<batch column>"` (fits one
+cut per batch, falling back to the pooled cut if a batch has fewer than
+`min_batch_events` control events).
 
-`method = "auto"` picks tail or quantile per marker. Its statistic is the *tail
-ratio*: the distance from the mode to the 99th percentile of the control events,
-over what the lower-half spread predicts for a symmetric peak. It is about 1 for
-a clean peak. Above 1.5 (the 99th percentile of the Gaussian null at 1000 events
-or more) the marker gets the control quantile, unless over 3% of the control lies
-above the tail cut. Then it is more likely a positive population than a tail, and
-the tail cut stays. The reason is in `gate$auto`.
-
-```{r gate-auto}
-sg <- cytoJointR:::cj_simulate_gate_cells(c("clean", "skewed"), c("IFNG", "IL21"), batches = 3,
-                             batch_shift = 1.5, samples_per_batch = 3,
-                             cells_per_sample = 2000, seed = 2)
-g_auto <- cj_gate(sg$cells, c("IFNG", "IL21"), sg$samples, method = "auto",
-                  transform = "none", control = "unstim", by = "batch")
-g_auto$auto[c("marker", "tail_ratio", "excess", "choice", "reason")]
+```{r batch-cofactor}
+raw <- cells
+raw[markers] <- 400 * raw[markers]
+samples_b <- samples
+samples_b$batch <- ifelse(seq_len(nrow(samples_b)) <= nrow(samples_b) / 2, "B1", "B2")
+raw[raw$sample_id %in% samples_b$sample_id[samples_b$batch == "B2"], markers] <-
+  raw[raw$sample_id %in% samples_b$sample_id[samples_b$batch == "B2"], markers] + 250
+g_batch <- cj_gate(raw, markers, samples_b, transform = "asinh",
+                   cofactor = "auto", by = "batch", control = "unstim")
+g_batch
+plot(g_batch)
 ```
 
-`by = "batch"` finds one cut per batch (here a column of the sample table) and
-`cj_data()` applies it. A batch with fewer than `min_batch_events` control
-events warns and takes the pooled cut. Three QC flags are printed and drawn on the
-gate plot:
-
-* `cut_in_broad_tail`: the control density at the cut is above 5% of the peak.
-* `high_control_positive`: over 1% of the control lies above the tail-rule cut.
-* `batch_cut_spread`: the batch cuts span more than one negative-peak spread.
-
-```{r gate-qc}
-g_auto
-plot(g_auto)
-```
-
-A flag is a prompt to look, not a verdict. A marker with real unstimulated
-expression (IL-10-like) is flagged `high_control_positive`, and no automatic cut
-is reliable there; set it by hand or gate on the stimulated-minus-control contrast.
-
-For raw fluorescence, `cofactor = "auto"` (or `cytoJointR:::cj_cofactor()`) sets the asinh
-cofactor to 3 times the one-sided spread of the negative peak of the raw control
-events, per marker. The negative peak and the cut then sit in the near-linear zone
-of the transform. The rule is scale-free: rescaling a channel rescales its cofactor.
-
-```{r cofactor}
-raw <- sg$cells
-raw[c("IFNG", "IL21")] <- 400 * raw[c("IFNG", "IL21")]  # arbitrary raw units
-cytoJointR:::cj_cofactor(raw, c("IFNG", "IL21"), sg$samples, control = "unstim")
-```
-
-**Evidence.** The rule and its constants were fixed on simulated controls with a
-known truth (`scripts/97_*`, `98_*`, `99_*`, `101_*` in the reproducibility
-repository, run directory `runs/2026-11-08_gating-hardening/`), and then compared
-with expert FlowJo gates on two public datasets, once.
-
-| Held-out FlowJo comparison (Cohen's kappa, stimulated positive control, mean of 9 markers) | mean kappa |
-|---|---|
-| old: tail, pooled cut, fixed cofactor (2000 malaria, 150 C9orf72) | 0.604 |
-| tail, pooled, `cofactor = "auto"` | 0.791 |
-| tail, `by = "screen"`, fixed cofactor | 0.637 |
-| tail, `by = "screen"`, `cofactor = "auto"` | 0.825 |
-| `method = "auto"`, pooled, fixed cofactor | 0.599 |
-| `method = "auto"`, `by`, `cofactor = "auto"` | 0.761 |
-
-Malaria has no batch column, so `by` changes only the four C9orf72 markers. The
-comparison was run once on the frozen code (commit bbb996e) and no rule was
-changed afterwards. The gain comes from the cofactor rule (malaria IL-21 kappa
-0.33 to 0.72, CD107a 0.75 to 0.91; C9orf72 IL-17 0.36 to 0.94) and from batch
-cuts (C9orf72 IL-4 0.74 to 0.85, IL-10 0.09 to 0.23 to
-0.64). The tail/quantile selector did not help: it switched only C9orf72 IFN-gamma
-(pooled, fixed cofactor) and IL-10 (with the auto cofactor), and both lost
-agreement (0.97 to 0.92, 0.37 to 0.06). The IL-21 failure was a transform failure,
-not a heavy tail: its tail ratio is 0.4. So `method = "auto"` stays experimental,
-and the recommended call is `method = "tail"` (default) with `by` and
-`cofactor = "auto"`. The QC flags describe the control distribution; they did not
-track FlowJo agreement one for one (they fire on C9orf72 IFN-gamma, kappa 0.97,
-because of screen offsets, and stay silent on IL-21). The cofactor and batch gains
-were each frozen as components before the comparison, but the recommended
-combination was picked among eight scored candidates, so its kappa is optimistic.
-
+Four per-marker QC flags appear in `gate$qc`, `print(gate)`, and `plot(gate)`:
+`cut_in_broad_tail` (control density at the cut > 5% of peak),
+`high_control_positive` (> 1% of control events above the tail-rule cut),
+`batch_without_control` (a batch fell back to the pooled cut), and
+`batch_cut_spread` (batch cuts span > 1 negative-peak spread).
 
 ## Cells to `cj_data`
 
-`cj_data()` applies the gate, tabulates exact patterns per sample and
-returns the same `cj_data` the count workflow uses, so `cj_describe()`,
-`cj_fit()` and `cj_scores()` work on it. It also keeps the per-pattern sums of
-`X - t` and `(X - t)^2` that the fluorescence scores need.
+`cj_data()` applies the gate, tabulates all $2^J$ exact patterns per sample,
+and stores per-pattern sums of excess fluorescence (`X - t`) for intensity
+scoring.
 
 ```{r data-object}
 x <- cj_data(cells, samples = samples, gate = gate)
 x
-dim(x$intensity$sx)  # sample x pattern x marker
+dim(x$intensity$sx)
 ```
 
 ## Fluorescence-aware scores
 
-`cj_scores(x, by = "intensity")` returns one row per donor, stimulation, visit and
-marker. All scores are descriptive: plug-in estimates from the events, in
-transformed fluorescence units per parent cell. Donors without a control are
-listed and omitted.
+`cj_scores(x, by = "intensity")` returns descriptive, signed scores in
+transformed fluorescence units per parent cell (`nicr`, `poly_nicr`, exact
+frequency/intensity split `nicr_freq + nicr_int + nicr_unmatched == nicr`,
+fixed-reference intensity shift `fis`, and experimental `iw_fs`/`iw_pfs`).
 
 ```{r fluor}
 fs <- cj_scores(x, by = "intensity", n_boot = 100, seed = 1)
 head(fs[c("donor_id", "marker", "nicr", "nicr_lo", "nicr_hi", "poly_nicr", "iw_pfs")], 6)
-```
-
-* `nicr`: net integrated cytokine response of the marker, stimulated minus
-  control burden. Markers are never summed.
-* `poly_nicr`: the same over patterns with two or more positive markers.
-* `nicr_freq`, `nicr_int`, `nicr_unmatched`: an exact split of `nicr` into a
-  change in how many cells are in each pattern and a change in how bright they
-  are. They add up to `nicr`:
-
-```{r decomp}
 with(fs, max(abs(nicr - nicr_freq - nicr_int - nicr_unmatched)))
 ```
-
-* `fis`: intensity shift under fixed reference weights, `NA` with a reason where
-  a reference pattern has no cells. Controls hold few polyfunctional cells, so
-  use `reference = "single"` to ask for the shift among cells positive for that
-  marker alone.
-* `iw_fs`, `iw_pfs` (experimental): COMPASS's FS and PFS weights applied to the
-  net burden of each marker in each subset instead of a response probability.
 
 ```{r fis}
 fs1 <- cj_scores(x, by = "intensity", reference = "single")
 table(fis_available = !is.na(fs1$fis))
 ```
-
-The bootstrap resamples events within each sample. Its intervals cover cell
-sampling only. Donors are the replicates, so compare groups across donors.
 
 ```{r nicr-plot, fig.height = 3.5}
 d <- fs[fs$marker == "IFNG", ]
@@ -237,101 +147,33 @@ ggplot2::ggplot(d, ggplot2::aes(.data$nicr, .data$donor_id)) +
 
 ## Fast polyfunctionality calling and COMPASS
 
-`cj_call_poly()` fits a fast, pure-MIT two-component Beta-Binomial EM
-independently to each non-null Boolean pattern (no MCMC, no COMPASS or CmdStan
-needed) and returns COMPASS-scale functionality (`poly_FS`) and
-polyfunctionality (`poly_PFS`) scores alongside global Newton q-values
-(`poly_fdr`, `poly_response`) and a mirrored-negative empirical-null call
-(`mirror_response`).
+`cj_call_poly()` fits a fast, pure-MIT two-component Beta-Binomial EM per
+non-null Boolean pattern and returns COMPASS-scale `poly_FS`, `poly_PFS`,
+global Newton q-values (`poly_fdr`, `poly_response`), and a mirrored-negative
+empirical-null call (`mirror_response`):
 
 ```{r poly-eb}
 pe <- cj_call_poly(x)
 head(pe$scores[c("donor_id", "poly_FS", "poly_PFS", "poly_response", "mirror_response")], 4)
 ```
 
-`cj_call_compass()` runs native `COMPASS::SimpleCOMPASS()` per stimulation,
-visit and parent population, returning a `cj_compass` object whose `$scores`
-table holds per-donor FS, PFS, and response probabilities and whose `$fits`
-holds the native `COMPASSResult` objects.
+When Bioconductor `COMPASS` is installed, `cj_call_compass()` wraps
+`COMPASS::SimpleCOMPASS()` directly and `cj_report(type = "compass")` joins
+COMPASS responder calls with signed `RMS` / `CPS` credible intervals and
+per-marker `NICR`:
 
 ```{r compass, eval = has_compass}
 cp <- cj_call_compass(x, iterations = 200, replications = 2, seed = 1)
 head(cp$scores[c("donor_id", "compass_FS", "compass_PFS")], 4)
-```
-
-A stimulated sample without a control is dropped by default. Set
-`missing_control = "donor"` to borrow the same donor's control from the nearest
-other visit, or `"population"` to compare the sample with the other donors'
-controls (COMPASS integrates out each donor's control proportions, so a zero
-control row contributes nothing). The `control_source` column says which rows
-were not paired. A borrowed control assumes the background does not change
-between visits, and the population control assumes this donor's background is
-like the others'; see `docs/adr/0003-compass-missing-control.md` for the
-simulation behind these cautions.
-
-| Option | Setting | FPR, non-paired | FPR, paired |
-|---|---|---|---|
-| `"population"` | moderate effect | 0.19 to 0.39 | 0.05 to 0.10 |
-| `"population"` | rare, weak effect | 0.01 to 0.03, TPR 0.20 to 0.70 (paired 0.64) | 0.01 |
-| `"donor"` | stable background | 0.06 to 0.17 | 0.05 to 0.08 |
-| `"donor"` | background x1.5 at visit 2 | 0.4 to 0.55 pooled (0.81 to 0.94 later visit) | 0.06 to 0.19 |
-
-Both options are experimental and best used to rank donors. `"donor"` checks the
-donor's other controls first and sets `control_shift_check` to `ok`, `differs`
-or `untestable`; the last two warn. Details: ADR 0003.
-
-```{r compass-missing, eval = FALSE}
-cj_call_compass(x, missing_control = "donor", iterations = 200, replications = 2)
-```
-
-Existing `polyICSFlow::extractCellCounts()` tables can also be imported into a
-`cj_data` object directly with `cj_data(tab, samples, markers)`.
-
-## Magnitudes beside COMPASS calls
-
-COMPASS says who responds, not how large the response is. `cj_report(x, type = "compass")`
-puts the cytoJointR magnitude and a 90% interval beside each COMPASS call, one
-row per donor, stimulation and visit. The default magnitude is C0-EB, an
-empirical-Bayes pooled conjugate model: it needs no Stan and runs in seconds.
-`magnitude_model = "c0"` is the plain independent-Dirichlet version.
-`magnitude_model = "m1dm"` uses the structured posterior of
-`cj_fit(method = "stan")` instead. From a cell data frame the report also
-carries NICR and Poly-NICR with a cell bootstrap, per marker, in
-`attr(, "markers")`.
-
-```{r report, eval = has_compass}
 rep <- cj_report(cells, type = "compass", markers = markers, samples = samples,
                  transform = "none", control = "unstim",
                  gate_args = list(method = "quantile"), n_boot = 50,
                  compass_args = list(iterations = 200, replications = 2))
 rep
-rep[c("donor_id", "compass_response_degree1", "rms", "rms_lower", "rms_upper", "concordance")]
-head(attr(rep, "markers")[c("contrast_id", "marker", "nicr", "nicr_lo", "nicr_hi")], 4)
-```
-
-`concordance` compares the two answers. The COMPASS call driving concordance is
-`compass_call_max_gamma` (max mean gamma across non-null subsets above 0.5;
-`compass_call_response` is kept separately). The magnitude is positive when the
-lower end of the RMS interval lies above `magnitude_floor` (default `1e-4`).
-`response_without_magnitude` and `magnitude_without_response` mark rows to look
-at. They are prompts, not errors: a call and an interval answer different
-questions. In simulation (`?cj_report` and the reproducibility repo have the
-numbers), C0-EB and `m1dm` rank donor RMS better than COMPASS FS within a data
-set, also at a rare, weak response, where plain C0 does not. The intervals
-describe the sampled donor-visit only, and CPS from C0 or C0-EB should not be
-used (take it from `m1dm`).
-
-```{r report-plot, eval = has_compass, fig.height = 3.5}
 plot(rep)
 ```
 
-Position is the RMS with its interval; colour is the COMPASS response
-probability; triangles are discordant rows.
-
 ## End-to-end Stan-free pipeline
-
-The full public workflow from gated cells to EB model fit, signed scores,
-fluorescence scores, and polyfunctionality calls takes five lines:
 
 ```{r e2e-pipeline}
 g   <- cj_gate(cells, markers, samples, transform = "none", control = "unstim")

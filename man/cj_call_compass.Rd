@@ -31,129 +31,34 @@ A \code{cj_compass} list with \code{fits}, \code{scores}, \code{groups}, \code{f
 }
 \description{
 Runs one \code{COMPASS::SimpleCOMPASS()} per stimulation, visit and parent
-population, using each donor's stimulated and control sample as the
-\code{n_s} and \code{n_u} rows. The native \code{COMPASSResult} objects are returned in
-\code{fits}, so every COMPASS function (\code{COMPASS::scores()},
-\code{COMPASS::PosteriorDiff()}, \code{plot()}, ...) works on them.
-}
-\details{
-By default (\code{missing_control = "drop"}) contrasts without a control sample
-cannot enter COMPASS; they are listed in \code{excluded}. The other two settings
-keep them (see below). \code{SimpleCOMPASS()} has no category filter, so the adapter applies
-COMPASS's own default from \code{COMPASS::COMPASS()},
-\code{function(x) colSums(x > 5) > 2} on the stimulated counts, and moves removed
-patterns' cells to the all-negative pattern as COMPASS does. What was removed
-is reported in \code{filters}. Pass \code{category_filter = NULL} to keep every pattern.
-
-COMPASS FS, PFS and response probabilities have COMPASS's definitions and
-range. \verb{compass_response_degree*} is \code{COMPASS::Response()}: the mean, over
-the cell subsets with at least that many markers, of the posterior
-probability that the subset responds. They are not cytoJointR sign probabilities and should not be
-compared with \code{p_positive} as if they were.
+population, returning native \code{COMPASSResult} objects in \verb{$fits} alongside
+tidy scores (\code{compass_FS}, \code{compass_PFS}, \code{compass_response_degree1},
+\code{compass_response_degree2}, \code{compass_max_gamma}, \code{compass_call_max_gamma},
+\code{control_source}). Applies COMPASS's default category filter
+\code{function(x) colSums(x > 5) > 2} on stimulated counts and reports removed
+patterns in \verb{$filters} (pass \code{category_filter = NULL} to disable).
 }
 \section{Missing control samples}{
 
-COMPASS integrates out each donor's control proportions, so an all-zero
-\code{n_u} row adds nothing to the likelihood and that donor's stimulated counts
-are compared with the population control distribution that the other donors
-define. \code{missing_control} chooses what a stimulated sample without a control
-of its own visit gets:
 \itemize{
-\item \code{"drop"}: nothing; the contrast is excluded (default, unchanged).
-\item \code{"donor"}: the same donor's control from the nearest other visit with the
-same parent population. Nearest is by order of the visit levels; a tie goes
-to the earlier visit. Controls with no cells are skipped. A donor with no
-usable control at another visit of the same parent population falls back
-to \code{"population"}, flagged by \code{control_fallback = TRUE}.
-\item \code{"population"}: an all-zero control row.
+\item \code{"drop"} (default): excludes contrasts without a control sample (listed in \verb{$excluded}).
+\item \code{"donor"} (experimental): borrows the same donor's control from the nearest
+other visit, falling back to \code{"population"} if unavailable, and runs a
+two-sample background shift check (\code{control_shift_check}).
+\item \code{"population"} (experimental): passes an all-zero control row so COMPASS
+evaluates the sample against the population control distribution.
 }
 
-Every \code{scores} row has \code{control_source}: \code{"paired"}, \code{"donor_visit:<visit>"}
-or \code{"population"}. A \code{"population"} row is scored against the other donors'
-controls, so it is only as good as the assumption that this donor's
-unstimulated pattern distribution resembles theirs (\code{docs/adr/0003}). A
-borrowed control carries any real visit effect on the background. A run in
-which no donor has a control is skipped and listed in \code{excluded}.
-\code{COMPASS::PosteriorDiff()} on a \code{"population"} row is relative to that
-population control. The category filter reads only stimulated counts, so
-zero rows do not change which patterns it removes.
-}
-
-\section{Calibration (experimental)}{
-
-\code{"donor"} and \code{"population"} print a message saying so. In simulation (40
-donors, 4 markers, 50\% responders, 20 seeds, controls missing at random,
-\verb{runs/2026-11-07_compass-missing-control/}) the donor-level call "max mean
-gamma > 0.5" kept its ranking but not its error rate for non-paired rows.
-Among non-responders:\tabular{llll}{
-   Option \tab Setting \tab FPR, non-paired \tab FPR, paired \cr
-   \code{"population"} \tab moderate effect \tab 0.19 to 0.39 \tab 0.05 to 0.10 \cr
-   \code{"population"} \tab rare, weak effect \tab 0.01 to 0.03, TPR 0.20 to 0.70 (paired 0.64) \tab 0.01 \cr
-   \code{"donor"} \tab stable background \tab 0.06 to 0.17 (moderate) \tab 0.05 to 0.08 \cr
-   \code{"donor"} \tab background x1.5 at visit 2 \tab 0.4 to 0.55 pooled; 0.81 to 0.94 for the later visit \tab 0.06 to 0.19 \cr
-}
-
-
-Use them to rank donors, not to call responders. For \code{"donor"}, the donor's
-available controls at other visits are compared first (any-positive fraction,
-two-sample proportion test and a fold difference, both fixed a priori and not
-tuned on benchmark data). \code{control_shift_check} is \code{"ok"}, \code{"differs"} or
-\code{"untestable"} (only one control to borrow), and \code{"differs"} or \code{"untestable"}
-gives a warning. See \code{docs/adr/0003-compass-missing-control.md}.
+Non-paired calls are not calibrated for binary responder calling; use them
+for ranking only.
 }
 
 \section{Convergence diagnostics}{
 
-COMPASS's \code{replications} are not independent chains. They are extra passes of
-one Gibbs chain, thinned by \code{replications}, and the model runs one chain per
-call. \code{n_runs > 1} therefore refits with different seeds and treats the fits
-as chains. For each donor, from the per-iteration subset indicators \code{gamma}:
-\itemize{
-\item \code{compass_gamma_rhat}, \code{compass_gamma_ess}: rank-normalised R-hat and bulk
-ESS (\code{\link[posterior:rhat]{posterior::rhat()}}, \code{\link[posterior:ess_bulk]{posterior::ess_bulk()}}) of the mean of \code{gamma}
-over the non-null subsets;
-\item \code{compass_FS_rhat}, \code{compass_FS_ess}, \code{compass_PFS_rhat}, \code{compass_PFS_ess}:
-the same for COMPASS's FS and PFS formulas applied to each iteration;
-\item \code{compass_runs_called}: runs in which the donor's call (max over subsets of
-mean \code{gamma} > 0.5) is positive, and \code{compass_max_gamma_mean}, the mean over
-runs of that maximum;
-\item \code{compass_call} (the reported call, that of the first run) and
-\code{compass_call_unsupported}: \code{TRUE} when at most half of the runs make the
-reported call, so the reported call is probably the odd one out;
-\item \code{unstable_call}: \code{TRUE} when the runs disagree on the call (some, not all,
-are positive; \code{compass_call_disagree}), or when the largest of the three
-R-hats exceeds \code{rhat_max} (\code{compass_rhat_high}).
-}
-
-Which flag to read (simulation: 40 donors, 4 markers, 12 data sets with weak
-effects, 10x-iterations reference from 4 seeds; 18 of 480 donors had a
-reported call that differed from the reference at COMPASS's default
-iterations):
-\itemize{
-\item \code{unstable_call} finds the donors whose call is not reproducible. It caught
-18 of 18 wrong reported calls, but 52 donors were flagged: in most of them
-the reported call happened to be the right one (precision 0.35).
-\item \code{compass_call_unsupported} with 5 runs flagged 19 donors, 18 of them wrong
-(recall 1.0, precision 0.95). Use it to decide which calls to recheck. With
-4 runs a 2-2 tie counts as unsupported and the precision falls to 0.50, so
-\code{diagnostics = TRUE} uses 5.
-\item With only 1000 iterations (0.1x the default) \code{compass_call_unsupported}
-found 62\% of the wrong calls (precision 0.68) and \code{unstable_call} 95\%
-(precision 0.47): run more iterations first.
-}
-
-\code{rhat_max} is \code{Inf} by default, so R-hat is reported but does not flag. At the
-default iterations an R-hat above 1.05 flagged 27\% of donors (44\% of the
-RV144 dev donors) and found no wrong call that run disagreement had missed.
-R-hat of 0/1 draws stays high for donors whose call is stable. Use
-\code{rhat_max = 1.05} for the stricter check.
-
-\code{diagnostics$summary} counts the flagged donors per run group and gives the
-worst R-hat, the lowest ESS and the seconds the group took. The cost is about
-\code{n_runs} times that of one fit. An R-hat of 1 with an ESS of \code{NA} means every
-run sat on one value. The thresholds are fixed a priori (1.05, 0.5), not tuned.
-A flagged donor needs more \code{iterations} (or a closer look); an unflagged donor
-only shows that these runs agree.
+Setting \code{diagnostics = TRUE} (or \code{n_runs > 1}) refits COMPASS with
+independent seeds (at least 5 runs when \code{diagnostics = TRUE}) and adds
+per-donor rank-normalised R-hat and bulk ESS for \code{gamma}, \code{FS}, and \code{PFS},
+\code{compass_runs_called}, \code{compass_call_unsupported}, and \code{unstable_call}.
 }
 
 \examples{

@@ -19,8 +19,7 @@
 }
 \value{
 \code{print} returns \code{x} invisibly; \code{summary} returns a \code{summary.cj_data}
-list (donors, visits, stimulations, contrasts without a control sample, N
-range) that prints.
+list that prints.
 }
 \description{
 Print and summarise a \code{cj_data} object

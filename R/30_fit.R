@@ -1,11 +1,158 @@
-# Fit the M1 count model with cmdstanr and wrap the result in cj_fit.
+# M1 hierarchical count model: design matrices, priors, Stan HMC compilation,
+# diagnostics, and the unified cj_fit() interface (EB, Stan, Dirichlet).
 
-# The executable is named by the hash of the Stan file, so a worktree with a different
-# m1.stan never overwrites the executable another checkout is using.
-# Parallel test workers share the cache, so nobody compiles into it directly:
-# build in a per-process temp dir, copy beside the target, then rename into place.
-# ponytail: rename is atomic only within one filesystem, and NFS semantics apply
-# (a stale handle is possible); use a lock file if NFS races are ever seen.
+cj_design <- function(x, donor_effects = TRUE, donor_visit = TRUE, centered = FALSE,
+                      overdispersed = FALSE) {
+  stopifnot(inherits(x, "cj_data"))
+  m1_design(x$samples, x$bits, donor_effects, donor_visit, centered, overdispersed)
+}
+
+m1_design <- function(samples, bits, donor_effects = TRUE, donor_visit = TRUE, centered = FALSE,
+                      overdispersed = FALSE) {
+  pops <- unique(as.character(samples$parent_population))
+  if (length(pops) > 1L)
+    stop("samples hold ", length(pops), " parent populations (", paste(pops, collapse = ", "),
+         "); fit one at a time using cj_data(x, population = ...) first.", call. = FALSE)
+  stims <- sort(setdiff(unique(as.character(samples$condition)), CONTROL_CONDITION))
+  if (!length(stims)) stop("no stimulated samples: nothing to model", call. = FALSE)
+  visits <- levels(droplevels(samples$visit))
+  if (donor_visit && length(visits) < 2L) {
+    message("single visit: donor_visit switched off")
+    donor_visit <- FALSE
+  }
+  cond <- as.character(samples$condition)
+  vis <- as.character(samples$visit)
+  Xs <- vapply(stims, \(m) as.numeric(cond == m), numeric(nrow(samples)))
+  Xs <- matrix(Xs, nrow(samples), dimnames = list(samples$sample_id, paste0("stim_", stims)))
+
+  cols <- list(); info <- list(); dropped <- character()
+  add <- function(name, v, type, stim, visit, prior) {
+    cols[[name]] <<- v
+    info[[name]] <<- data.frame(column = name, type = type, stimulation = stim,
+                                visit = visit, prior = prior)
+  }
+  for (m in stims) add(paste0("stim_", m), as.numeric(cond == m), "stimulation", m, NA, "beta_sd")
+  for (v in visits[-1])
+    add(paste0("visit_", v), as.numeric(vis == v), "visit", NA, v, "visit_sd")
+  for (v in visits[-1]) for (m in stims) {
+    nm <- paste0("visit_", v, ":stim_", m)
+    z <- as.numeric(vis == v & cond == m)
+    if (sum(z) == 0) dropped <- c(dropped, nm)
+    else add(nm, z, "visit_by_stimulation", m, v, "visit_stim_sd")
+  }
+  X <- matrix(unlist(cols), nrow(samples), dimnames = list(samples$sample_id, names(cols)))
+  W <- cbind(basal = 1, `colnames<-`(Xs, paste0("induced_", stims)))
+
+  pairs <- utils::combn(ncol(bits), 2L)
+  Bpair <- apply(pairs, 2L, \(p) bits[, p[1]] * bits[, p[2]])
+  colnames(Bpair) <- apply(pairs, 2L, \(p) paste(colnames(bits)[p], collapse = ":"))
+
+  donors <- unique(as.character(samples$donor_id))
+  dv_key <- paste(samples$donor_id, samples$visit, sep = "@")
+  dv <- unique(data.frame(donor_id = as.character(samples$donor_id), visit = vis))
+  d <- list(X = X, Xs = Xs, W = W, B = bits, Bpair = Bpair,
+            markers = colnames(bits), stimulations = stims, visits = visits,
+            col_info = do.call(rbind, unname(info)), dropped = dropped,
+            donors = donors, donor_of = match(as.character(samples$donor_id), donors),
+            dv = dv, dv_of = match(dv_key, paste(dv$donor_id, dv$visit, sep = "@")),
+            use_donor = as.integer(donor_effects), use_dv = as.integer(donor_visit), centered = as.integer(centered),
+            overdispersed = as.integer(overdispersed), sample_id = samples$sample_id)
+  d$param_map <- m1_param_map(d)
+  structure(d, class = "cj_design")
+}
+
+m1_param_map <- function(d) {
+  J <- length(d$markers); M <- length(d$stimulations); Pf <- ncol(d$X); P <- ncol(d$Bpair)
+  grid <- function(n1, n2) expand.grid(i = seq_len(n1), j = seq_len(n2))
+  g <- grid(Pf, J); h <- grid(M, P)
+  map <- rbind(
+    data.frame(stan = sprintf("alpha[%d]", seq_len(J)), label = paste0("alpha[", d$markers, "]")),
+    data.frame(stan = sprintf("gamma[%d,%d]", g$i, g$j),
+               label = sprintf("gamma[%s, %s]", colnames(d$X)[g$i], d$markers[g$j])),
+    data.frame(stan = sprintf("theta0[%d]", seq_len(P)), label = paste0("theta0[", colnames(d$Bpair), "]")),
+    data.frame(stan = sprintf("delta[%d,%d]", h$i, h$j),
+               label = sprintf("delta[%s, %s]", d$stimulations[h$i], colnames(d$Bpair)[h$j])))
+  if (d$use_donor) {
+    Dd <- ncol(d$W); ab <- utils::combn(Dd, 2L)
+    map <- rbind(map,
+      data.frame(stan = sprintf("tau[%d]", seq_len(Dd)), label = paste0("tau[", colnames(d$W), "]")),
+      data.frame(stan = sprintf("rho[%d]", seq_len(ncol(ab))),
+                 label = sprintf("rho[%s, %s]", colnames(d$W)[ab[1, ]], colnames(d$W)[ab[2, ]])))
+  }
+  if (d$use_dv) map <- rbind(map, data.frame(stan = "tau_u[1]", label = "tau_u"))
+  if (d$overdispersed)
+    map <- rbind(map, data.frame(stan = c("inv_phi[1]", "phi[1]"), label = c("inv_phi", "phi")))
+  map
+}
+
+m1_zero_donor <- function(par, d) {
+  if (!d$use_donor) par[c("tau", "L_Omega", "z")] <- list(numeric(0), matrix(0, 0, 0), matrix(0, 0, 0))
+  if (!d$use_dv) par[c("tau_u", "u_raw")] <- list(numeric(0), numeric(0))
+  par
+}
+
+# R mirror of eta_matrix() in inst/stan/m1.stan.
+m1_eta <- function(d, par) {
+  S <- nrow(d$X)
+  shift <- numeric(S)
+  if (d$use_donor) {
+    DE <- if (d$centered) par$z else diag(par$tau, length(par$tau)) %*% par$L_Omega %*% par$z
+    shift <- shift + rowSums(d$W * t(DE[, d$donor_of, drop = FALSE]))
+  }
+  if (d$use_dv) shift <- shift + (if (d$centered) par$u_raw else par$tau_u * par$u_raw)[d$dv_of]
+  A <- sweep(d$X %*% par$gamma, 2L, par$alpha, "+") + shift
+  TH <- sweep(d$Xs %*% par$delta, 2L, par$theta0, "+")
+  eta <- A %*% t(d$B) + TH %*% t(d$Bpair)
+  dimnames(eta) <- list(d$sample_id, pattern_labels(d$B))
+  eta
+}
+
+m1_softmax <- function(eta) {
+  p <- exp(eta - apply(eta, 1L, max))
+  p <- pmax(p / rowSums(p), 1e-300)
+  p / rowSums(p)
+}
+
+m1_stan_vector <- function(par, d) {
+  flat <- function(nm, v) {
+    if (!length(v)) return(NULL)
+    v <- as.matrix(v)
+    idx <- if (ncol(v) == 1L && nm %in% c("alpha", "theta0", "tau", "tau_u", "u_raw", "inv_phi"))
+      sprintf("%s[%d]", nm, seq_along(v))
+    else {
+      g <- expand.grid(i = seq_len(nrow(v)), j = seq_len(ncol(v)))
+      sprintf("%s[%d,%d]", nm, g$i, g$j)
+    }
+    setNames(as.vector(v), idx)
+  }
+  c(flat("alpha", par$alpha), flat("gamma", par$gamma), flat("theta0", par$theta0),
+    flat("delta", par$delta), flat("tau", par$tau), flat("L_Omega", par$L_Omega),
+    flat("z", par$z), flat("tau_u", par$tau_u), flat("u_raw", par$u_raw),
+    flat("inv_phi", par$inv_phi))
+}
+
+# Weakly informative priors for the Stan M1/M1-DM count model.
+cj_default_priors <- function() {
+  list(baseline_any_positive = 0.005, alpha_mean = NULL, alpha_sd = 1,
+       beta_sd = 1.5, visit_sd = 1, visit_stim_sd = 1,
+       theta0_sd = 0.5, delta_sd = 0.3, donor_sd = 0.5, tau_u_sd = 0.5,
+       lkj_eta = 2, inv_phi_sd = 0.05)
+}
+
+cj_resolve_priors <- function(priors, d) {
+  def <- cj_default_priors()
+  bad <- setdiff(names(priors), names(def))
+  if (length(bad)) stop("unknown priors: ", paste(bad, collapse = ", "), call. = FALSE)
+  pr <- utils::modifyList(def, priors, keep.null = TRUE)
+  J <- length(d$markers)
+  if (is.null(pr$alpha_mean))
+    pr$alpha_mean <- rep(stats::qlogis(1 - (1 - pr$baseline_any_positive)^(1 / J)), J)
+  stopifnot(length(pr$alpha_mean) == J)
+  pr$gamma_sd <- unname(unlist(pr[c("beta_sd", "visit_sd", "visit_stim_sd")])[d$col_info$prior])
+  pr
+}
+
+# Compile and cache m1.stan by content hash, staging through a temp directory.
 m1_compile <- function() {
   if (!requireNamespace("cmdstanr", quietly = TRUE))
     stop("cmdstanr is required for cj_fit(method = \"stan\"); install from https://stan-dev.r-universe.dev ",
@@ -25,7 +172,6 @@ m1_compile <- function() {
   cmdstanr::cmdstan_model(stan, exe_file = exe, compile = FALSE)
 }
 
-# The list Stan receives as data.
 m1_stan_data <- function(d, counts, pr) {
   list(S = nrow(d$X), K = nrow(d$B), J = ncol(d$B), M = ncol(d$Xs), P = ncol(d$Bpair),
        Pf = ncol(d$X), Ndon = length(d$donors), G = nrow(d$dv),
@@ -48,40 +194,20 @@ m1_stan_data <- function(d, counts, pr) {
 #'   using `Dirichlet(a0 + counts)` within positive patterns. Fast (seconds) and
 #'   returns a `cj_draws` object.
 #' - `"stan"`: Bayesian donor-paired log-linear hierarchical model fitted by HMC
-#'   in Stan (`model = "m1dm"` or `"m1"`; requires `cmdstanr`). Returns a `cj_fit`
-#'   object.
+#'   in Stan (`model = "m1dm"` Dirichlet-multinomial default, or `"m1"` plain
+#'   multinomial; requires `cmdstanr`). Returns a `cj_fit` object.
 #' - `"dirichlet"`: unpooled conjugate `Dirichlet(a0 + counts)` per sample (`c0`),
 #'   Stan-free. Returns a `cj_draws` object.
 #'
 #' For `method = "stan"`, marker `j` has natural parameter
-#' `a_sj = alpha_j + fixed effects + b_i + r_im + u_iv`; pairwise interactions are
-#' `theta0 + delta_m`. Donor effects `(b_i, r_i1..r_iM)` are multivariate normal
-#' with LKJ(2) correlation; `u_iv` is a donor-by-visit basal deviation. All effects
-#' have unit loadings across markers and are noncentered. A stimulated sample
-#' enters the likelihood even when its visit has no control sample.
-#'
-#' `model = "m1dm"` (default for `method = "stan"`) adds a sample-level residual:
-#' counts are Dirichlet-multinomial, `y_s ~ DM(phi * mu_s)` with
-#' `mu_s = softmax(eta_s)` and `inv_phi = 1 / phi ~ half-normal(0, inv_phi_sd)`.
-#' As `inv_phi -> 0` this is `model = "m1"`, the multinomial model with no sample
-#' residual; keep it for ablation.
-#'
-#' Why `"m1dm"` is the Stan default: in the 2026-11-02 benchmark (545 replicates,
-#' 18 cells) the pre-registered rule found no calibrated model, so the choice is
-#' post hoc. `"m1"` under-covers (CPS 0.24 to 0.79 in cells it failed), while
-#' `"m1dm"` errs the other way in the cells it fails (CPS over-covers), and covers
-#' CPS at 0.81 to 0.84 under marker-specific donor heterogeneity. Both keep RMS
-#' coverage inside the band in every cell. See ADR 0002
-#' (<https://github.com/mdmanurung/cytoJointR/blob/main/docs/adr/0002-default-model-m1dm.md>).
-#' CCS is experimental under every model, because no model covered it under donor
-#' heterogeneity.
-#'
-#' For `method = "stan"`, two kinds of probability are available.
-#' `draw_level = "sample"` (default) returns the realised sample probabilities
-#' `p_s | y_s ~ Dirichlet(phi * mu_s + y_s)` in `fit$draws`.
-#' `draw_level = "structured"` returns `mu_s` there. Both are always kept:
-#' `fit$draws_sample` and `fit$draws_structured`, and `fit$draws` points at the
-#' one you chose. For `model = "m1"` they are identical.
+#' `a_sj = alpha_j + fixed effects + b_i + r_im + u_iv`; pairwise interactions
+#' are `theta0 + delta_m`. Donor effects `(b_i, r_i1..r_iM)` are multivariate
+#' normal with an LKJ(2) correlation prior; `u_iv` is a donor-by-visit basal
+#' deviation. `model = "m1dm"` adds a Dirichlet-multinomial sample residual
+#' (`y_s ~ DM(phi * softmax(eta_s))`, `inv_phi = 1 / phi ~ half-normal(0, 0.05)`).
+#' `draw_level = "sample"` (default) exposes realised sample probabilities
+#' `p_s | y_s ~ Dirichlet(phi * mu_s + y_s)` in `fit$draws`, while
+#' `fit$draws_structured` retains `mu_s`.
 #'
 #' @param x A `cj_data` object from [cj_data()].
 #' @param method `"eb"` (default, fast Stan-free `c0eb`), `"stan"` (hierarchical
@@ -138,7 +264,6 @@ cj_fit <- function(x, method = c("eb", "stan", "dirichlet"), seed = 1L, ...) {
                            iter_warmup = iter_warmup, iter_sampling = iter_sampling,
                            seed = seed), args))
 
-  # Stan variable -> [draw, sample, pattern] array
   as_array <- function(var) {
     pd <- posterior::as_draws_matrix(engine$draws(var))
     idx <- do.call(rbind, lapply(regmatches(colnames(pd), gregexpr("[0-9]+", colnames(pd))), as.integer))
@@ -147,7 +272,7 @@ cj_fit <- function(x, method = c("eb", "stan", "dirichlet"), seed = 1L, ...) {
                dimnames = list(NULL, rownames(x$counts), colnames(x$counts)))
     p[cbind(rep(seq_len(n), ncol(pd)), rep(idx[, 1], each = n), rep(idx[, 2], each = n))] <- as.vector(pd)
     p <- pmax(p, 1e-300)
-    p / as.vector(apply(p, 1:2, sum))   # CSV round-trip leaves ~1e-16 drift
+    p / as.vector(apply(p, 1:2, sum))
   }
   as_draws <- function(p, kind)
     new_cj_draws(p, x$samples, x$contrasts, x$bits,
@@ -157,7 +282,6 @@ cj_fit <- function(x, method = c("eb", "stan", "dirichlet"), seed = 1L, ...) {
                       centered = d$centered == 1L))
   p_sample <- as_array("p")
   draws_sample <- as_draws(p_sample, "sample")
-  # m1: mu == p exactly, so reuse the draws.
   draws_structured <- if (d$overdispersed) as_draws(as_array("mu"), "structured") else draws_sample
   fit <- new_cj_fit(x, if (level == "sample") draws_sample else draws_structured, engine, d, pr,
                     m1_diagnostics(engine, d))

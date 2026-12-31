@@ -85,7 +85,7 @@ test_that("draw-level FS and PFS average to COMPASS's FS and PFS", {
 
 test_that("cj_call_compass(n_runs, diagnostics) adds convergence columns and keeps run 1", {
   skip_if_not_installed("COMPASS")
-  d <- cytoJointR:::cj_example_draws(n_donors = 6, n_draws = 5, markers = c("IFNG", "TNF", "IL2"),
+  d <- cj_example_draws(n_donors = 6, n_draws = 5, markers = c("IFNG", "TNF", "IL2"),
                         visits = "v1", stimulations = "CMV")
   x <- example_data(d)
   one <- cj_call_compass(x, iterations = 300, replications = 2, seed = 5)
@@ -127,7 +127,7 @@ test_that("cj_call_compass(n_runs, diagnostics) adds convergence columns and kee
 
 test_that("a run group whose extra runs fail keeps its scores with NA convergence columns", {
   skip_if_not_installed("COMPASS")
-  d <- cytoJointR:::cj_example_draws(n_donors = 5, n_draws = 5, markers = c("IFNG", "TNF", "IL2"),
+  d <- cj_example_draws(n_donors = 5, n_draws = 5, markers = c("IFNG", "TNF", "IL2"),
                         visits = "v1", stimulations = c("CMV", "SEB"))
   x <- example_data(d)
   real <- COMPASS::SimpleCOMPASS

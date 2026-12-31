@@ -1,10 +1,13 @@
-# Native MIMOSA2 model (ADR 0004): baseline-adjusted positivity calls for one cell subset.
-# Written from the design in docs/adr/0004-mimosa2-native.md; no upstream code is used.
+# Native MIT MIMOSA2 model: baseline-adjusted positivity calls per cell subset.
+# Extends the Beta-Binomial mixture of Finak et al. (2014) to paired baseline
+# and follow-up visits (four samples per donor: s1, u1, s0, u0).
 
 MIMOSA2_SAMPLES <- c("s1", "u1", "s0", "u0")
 MIMOSA2_LABELS <- c("R1", "R2", "R3", "R4", "NR1", "NR2", "NR3", "NSR1", "NSR2", "NSR3", "NSR4")
 
-# Each component: a list of terms, each term = c(level, samples pooled into one beta-binomial term).
+# Each component: list of (level, pooled sample names) terms.
+# R1, R4: boosted pre-existing; R2: de novo; R3: control-drop (s1/s0 equal, u0 > u1);
+# NSR4: stable pre-existing; NR2: waned pre-existing; NR1/NR3: non-responder.
 MIMOSA2_COMPONENTS <- list(
   R1 = list(list(1, "s1"), list(2, "s0"), list(3, "u1"), list(4, "u0")),
   R2 = list(list(1, "s1"), list(3, "u1"), list(4, c("s0", "u0"))),
@@ -19,36 +22,38 @@ MIMOSA2_COMPONENTS <- list(
   NSR4 = list(list(2, c("s1", "s0")), list(4, c("u1", "u0")))
 )
 
-# Beta-binomial term for a pooled count n of N cells, beta(mu * phi, (1 - mu) * phi) proportion.
-# The binomial coefficient is left out: it is the product over the pooled samples, the same in every
-# component, so it cancels in the component probabilities. A sample with N = 0 gives exactly 0.
+# Beta-binomial log-likelihood term (omitting the cancelling binomial coefficient).
+# A missing sample with N = 0 contributes 0 (marginalised out).
 mimosa2_bb <- function(n, N, mu, phi) {
   a <- mu * phi
   b <- (1 - mu) * phi
-  out <- lgamma(a + n) + lgamma(b + N - n) - lgamma(a + b + N) - (lgamma(a) + lgamma(b) - lgamma(a + b))
+  out <- lgamma(a + n) + lgamma(b + N - n) - lgamma(a + b + N) -
+    (lgamma(a) + lgamma(b) - lgamma(a + b))
   ifelse(N == 0, 0, out)
 }
 
-# theta: list(mu, log_precision), four values each (mu decreasing), or the 8 unconstrained
-# parameters of mimosa2_unpack(). n, N: donors x 4 matrices, columns s1, u1, s0, u0.
-# Returns the donors x 11 matrix of component log-likelihoods (no one-sided rule applied).
+# Donors x 11 matrix of component log-likelihoods (before one-sided masking).
 mimosa2_component_loglik <- function(theta, n, N) {
   if (!is.list(theta)) theta <- mimosa2_unpack(theta)
-  n <- as.matrix(n); N <- as.matrix(N)
+  n <- as.matrix(n)
+  N <- as.matrix(N)
   out <- matrix(0, nrow(n), length(MIMOSA2_COMPONENTS),
                 dimnames = list(rownames(n), MIMOSA2_LABELS))
   for (k in seq_along(MIMOSA2_COMPONENTS)) {
     for (term in MIMOSA2_COMPONENTS[[k]]) {
-      s <- term[[2]]; lev <- term[[1]]
-      out[, k] <- out[, k] + mimosa2_bb(rowSums(n[, s, drop = FALSE]), rowSums(N[, s, drop = FALSE]),
-                                        theta$mu[lev], exp(theta$log_precision[lev]))
+      s <- term[[2]]
+      lev <- term[[1]]
+      out[, k] <- out[, k] + mimosa2_bb(
+        rowSums(n[, s, drop = FALSE]), rowSums(N[, s, drop = FALSE]),
+        theta$mu[lev], exp(theta$log_precision[lev])
+      )
     }
   }
   out
 }
 
-# par = (a, b1, b2, b3, c1..c4): logit(mu4) = a, logit(mu_k) = logit(mu_{k+1}) + exp(b_k) so the means
-# are strictly ordered; log precision nu_k = exp(c_k) > 0 (the Gamma prior lives on nu).
+# Monotone parametrisation: logit(mu4) = a, logit(mu_k) = logit(mu_{k+1}) + exp(b_k);
+# log precision nu_k = exp(c_k) > 0, capped at 20.
 mimosa2_unpack <- function(par) {
   lm <- numeric(4)
   lm[4] <- par[1]
@@ -61,41 +66,21 @@ mimosa2_pack <- function(mu, nu) {
   c(lm[4], log(pmax(lm[1:3] - lm[2:4], 1e-3)), log(nu))
 }
 
-# Proportion-scale contrasts that carry the Normal penalties (mean 1e-4, SD 5e-4).
 mimosa2_log_prior <- function(theta) {
   mu <- theta$mu
-  contrasts <- c(mu[1] - mu[3] - mu[2] + mu[4], mu[1] - mu[3], mu[2] - mu[4], mu[1] - mu[2], mu[3] - mu[4])
+  contrasts <- c(mu[1] - mu[3] - mu[2] + mu[4], mu[1] - mu[3], mu[2] - mu[4],
+                 mu[1] - mu[2], mu[3] - mu[4])
   sum(stats::dgamma(theta$log_precision, shape = 11 / 4, rate = 1 / 2, log = TRUE)) +
     sum(stats::dnorm(contrasts, mean = 1e-4, sd = 5e-4, log = TRUE))
 }
 
-# Control proportions with a missing control (total 0) replaced by the donor's other control.
+# Control proportions with a missing control (N = 0) substituted by the donor's other control.
 mimosa2_controls <- function(n, N) {
   p <- n / pmax(N, 1)
-  miss1 <- N[, "u1"] == 0; miss0 <- N[, "u0"] == 0
-  list(u1 = ifelse(miss1 & !miss0, p[, "u0"], p[, "u1"]), u0 = ifelse(miss0 & !miss1, p[, "u1"], p[, "u0"]))
-}
-
-# Pooled positive count and total of the control samples that share the donor's `borrow_by` values
-# (ADR 0005). ctrl_ids: candidate control samples of one visit and parent population; stim_ids: each
-# donor's stimulated sample at that visit, which carries the donor's `borrow_by` values. A donor gets
-# NA when its group is unknown (NA in a `borrow_by` column), has no control, or has controls that
-# total 0 cells. Controls with an unknown group feed no pool.
-mimosa2_pool <- function(samples, pos, ctrl_ids, stim_ids, borrow_by) {
-  ctrl_ids <- unique(ctrl_ids[!is.na(ctrl_ids)])
-  key <- function(ids) {
-    vals <- samples[match(ids, samples$sample_id), borrow_by, drop = FALSE]
-    out <- do.call(paste, c(unname(as.list(vals)), sep = " | "))
-    out[!stats::complete.cases(vals)] <- NA_character_
-    out
-  }
-  ctrl_key <- key(ctrl_ids)
-  n_group <- tapply(pos[ctrl_ids], ctrl_key, sum)
-  N_group <- tapply(as.numeric(samples$N[match(ctrl_ids, samples$sample_id)]), ctrl_key, sum)
-  n_group[N_group == 0] <- NA
-  N_group[N_group == 0] <- NA
-  donor_key <- key(stim_ids)
-  list(n = unname(n_group[donor_key]), N = unname(N_group[donor_key]))
+  miss1 <- N[, "u1"] == 0
+  miss0 <- N[, "u0"] == 0
+  list(u1 = ifelse(miss1 & !miss0, p[, "u0"], p[, "u1"]),
+       u0 = ifelse(miss0 & !miss1, p[, "u1"], p[, "u0"]))
 }
 
 mimosa2_delta <- function(n, N) {
@@ -104,15 +89,15 @@ mimosa2_delta <- function(n, N) {
   unname(p[, "s1"] - u$u1 - p[, "s0"] + u$u0)
 }
 
-# Newton et al. (2004) q-value: running mean of 1 - P(response) over donors ordered by decreasing P.
-# Tied donors share the value at the end of their tie group.
+# Newton et al. (2004) q-value: running mean of 1 - P(response) ordered by decreasing P.
 mimosa2_qvalue <- function(p) {
   if (!all(is.finite(p))) return(rep(NA_real_, length(p)))
   o <- order(p, decreasing = TRUE)
   ps <- p[o]
   cm <- cumsum(1 - ps) / seq_along(ps)
   q <- cm[length(ps) - match(ps, rev(ps)) + 1L]
-  out <- numeric(length(p)); out[o] <- q
+  out <- numeric(length(p))
+  out[o] <- q
   names(out) <- names(p)
   out
 }
@@ -131,18 +116,19 @@ mimosa2_init <- function(n, N) {
   list(z = z, mu = mu)
 }
 
-# EM to the posterior mode. n, N: donors x 4 matrices (columns s1, u1, s0, u0); a missing control
-# has n = N = 0 and the donor's other control stands in for it in the initialisation and the
-# one-sided rule.
+# EM to the posterior mode. A donor with negative delta cannot be a responder (hard one-sided rule).
 mimosa2_fit <- function(n, N, tol = 1e-5, maxit = 100L) {
-  n <- as.matrix(n); N <- as.matrix(N)
+  n <- as.matrix(n)
+  N <- as.matrix(N)
   stopifnot(identical(colnames(n), MIMOSA2_SAMPLES), identical(colnames(N), MIMOSA2_SAMPLES))
   init <- mimosa2_init(n, N)
   z <- init$z
   par <- mimosa2_pack(init$mu, rep(3.5, 4))
-  # The one-sided rule: responder components get likelihood 0 when delta is negative.
   neg <- mimosa2_delta(n, N) < 0
-  masked <- function(ll) { ll[neg, 1:4] <- -Inf; ll }
+  masked <- function(ll) {
+    ll[neg, 1:4] <- -Inf
+    ll
+  }
   neg_post <- function(par, z) {
     theta <- mimosa2_unpack(par)
     v <- -(sum(z * mimosa2_component_loglik(theta, n, N)) + mimosa2_log_prior(theta))
@@ -167,7 +153,11 @@ mimosa2_fit <- function(n, N, tol = 1e-5, maxit = 100L) {
     z <- z / rowSums(z)
     pi <- colMeans(z)
     new <- observed(par, pi)
-    if (is.finite(obj) && abs(new - obj) < tol * abs(obj)) { obj <- new; converged <- TRUE; break }
+    if (is.finite(obj) && abs(new - obj) < tol * abs(obj)) {
+      obj <- new
+      converged <- TRUE
+      break
+    }
     obj <- new
   }
   theta <- mimosa2_unpack(par)
@@ -189,77 +179,62 @@ print.cj_mimosa2_fit <- function(x, ...) {
 
 #' Baseline-adjusted positivity calls with a native MIMOSA2 model
 #'
-#' A native implementation of the MIMOSA2 design (ADR 0004,
-#' `docs/adr/0004-mimosa2-native.md`), written from that specification and
-#' sharing no code with the upstream package. It extends the mixture of
-#' beta-binomials of Finak et al. (2014, MIMOSA). One fit covers one
-#' stimulation, parent population and follow-up visit. Each donor enters with
-#' four samples: stimulated and control at the baseline visit, and stimulated
-#' and control at the follow-up visit. The model asks whether the
-#' stimulated-minus-control proportion rose from baseline to follow-up.
+#' Native MIT implementation of the 11-component baseline-adjusted Beta-Binomial
+#' mixture model extending Finak et al. (2014). One fit covers one stimulation,
+#' parent population and follow-up visit, comparing each donor's follow-up
+#' stimulated/control samples (`s1`, `u1`) against baseline (`s0`, `u0`) to ask
+#' whether the antigen-specific response **rose above baseline**.
 #'
 #' @details
-#' **Subset mode.** `positive = "any"` counts the cells positive for at least
-#' one marker (all cells minus the all-negative pattern). `positive = "<marker>"`
-#' counts the cells positive for that marker, whatever the other markers do.
-#' `positive = "all"` runs the multi-subset polyfunctional mode: it fits the
-#' MIMOSA2 beta-binomial mixture to every non-null Boolean pattern with at least
-#' `min_pos_cells` total positive cells, aggregates per-subset posterior
-#' probabilities into COMPASS-scale baseline-adjusted `mimosa2_FS` and
-#' `mimosa2_PFS`, computes global Newton q-values across all donor-by-subset
-#' pairs in the group (`mimosa2_fdr`, `mimosa2_response`), and stores the
-#' per-subset table in `subsets`.
+#' **Interpreting baseline-adjusted scores under pre-existing immunity.**
+#' `mimosa2_FS`, `mimosa2_PFS`, and `mimosa2_response` measure **incremental
+#' gain above baseline**, not total current immunity. A donor with strong,
+#' stable pre-existing immunity (`s1` and `s0` both elevated above `u1`, `u0`)
+#' falls into component `NSR4` and gets `mimosa2_FS` / `mimosa2_PFS` near 0.
+#' Use follow-up [cj_call_poly()] or [cj_scores()] when the question is *total
+#' current immunity* (e.g., correlates of protection), [cj_visit_change()] for
+#' two-sided signed boost/waning deltas with credible intervals, and
+#' [cj_report()] (`type = "baseline"`) or the component-posterior columns below
+#' to separate stable pre-existing, waned, boosted, and de novo responses:
+#' * `mimosa2_p_boosted`: posterior probability of components `R1 + R4` (boost
+#'   over elevated baseline).
+#' * `mimosa2_p_denovo`: posterior probability of component `R2` (new response
+#'   above naive baseline).
+#' * `mimosa2_p_control_drop`: posterior probability of component `R3` (positive
+#'   contrast driven by `s1 == s0` with lower follow-up control `u1 < u0`;
+#'   inspect if high).
+#' * `mimosa2_p_preexisting`: posterior probability of component `NSR4` (stable
+#'   unboosted pre-existing immunity).
+#' * `mimosa2_p_waned`: posterior probability of component `NR2` (elevated at
+#'   baseline `s0`, returned to background at follow-up).
 #'
-#' **The model.** Four proportion levels, each a beta distribution with its own
-#' mean and precision, ordered by construction. Eleven components say which of a
-#' donor's four samples share a level; components 1 to 4 are responders. EM
-#' finds the posterior mode under the priors of the ADR. `mimosa2_p_response` is
-#' the posterior mass of the four responder components. Those components are
-#' one-sided: a donor whose `delta` (`ps1 - pu1 - ps0 + pu0`, follow-up minus
-#' baseline of the stimulated-minus-control proportion) is negative cannot be a
-#' responder. `mimosa2_fdr` is the q-value of Newton et al. (2004). Its
-#' multiple-testing family is the donors of one fit, so q-values are not
-#' comparable across fits. `mimosa2_response` is `mimosa2_fdr < fdr`.
+#' In every fit, `mimosa2_p_boosted + mimosa2_p_denovo + mimosa2_p_control_drop`
+#' equals `mimosa2_p_response` (in `positive = "all"` mode, taken from the
+#' donor's peak-response subset `mimosa2_top_subset`; `mimosa2_p_preexisting`
+#' and `mimosa2_p_waned` report the maximum across fitted subsets, with exact
+#' per-subset posteriors in `$subsets`).
 #'
-#' **Deviations from upstream MIMOSA2** (the ADR gives the reasons): mixing
-#' weights enter as `log(pi)`; every level has its own precision; level means
-#' are ordered by a monotone parametrisation, not by sorting; the one-sided rule
-#' is a hard zero; the optimiser is `stats::optim(method = "BFGS")`; the
-#' initialisation is data-driven; the stopping rule is a relative change of the
-#' log posterior below `tol`.
+#' **Subset mode.** `positive = "all"` (default) fits every non-null Boolean
+#' pattern with at least `min_pos_cells` total positive cells across donors,
+#' returning COMPASS-scale `mimosa2_FS` and `mimosa2_PFS`, global Newton
+#' q-values (`mimosa2_fdr`, `mimosa2_response`), per-subset results in
+#' `$subsets`, and per-group subset fit/convergence counts in `$groups`.
+#' `positive = "any"` pools all positive patterns; `positive = "<marker>"`
+#' counts cells positive for one marker.
 #'
-#' **Missing samples.** With `missing_control = "drop"` (default) a donor needs
-#' all four samples for a fit. Otherwise it is left out and listed in `excluded`
-#' with the reason. With `"marginal"`, a donor with exactly one missing control
-#' enters: that sample's count and total are set to 0, so its term drops out of
-#' the likelihood, and the initialisation and the one-sided rule use the donor's
-#' other control in its place. This assumes a background that is stable across
-#' visits, and rests on whether the stimulated sample sits at the high or the
-#' low level, an absolute rather than a within-donor contrast. Donors missing a stimulated sample, or
-#' both controls, stay excluded. `scores$control_source` is `"paired"`,
-#' `"marginal: u1 missing"` or `"marginal: u0 missing"`.
+#' **Missing controls.** With `missing_control = "drop"` (default) a donor needs
+#' all four samples; excluded donors are listed in `$excluded`. With
+#' `missing_control = "marginal"`, a donor missing exactly one control enters
+#' by marginalising that sample out of the likelihood (assuming stable
+#' background across visits; `control_source` records `"paired"`,
+#' `"marginal: u1 missing"`, or `"marginal: u0 missing"`). Under a background
+#' shift between visits, false-positive rates rise even for paired donors.
 #'
-#' **Borrowed controls.** Withheld from v1.0.0 after failing dev calibration
-#' (ADR 0005, `docs/adr/0005-mimosa2-borrow-and-single-visit.md`). Use `"drop"`
-#' or `"marginal"`.
-#'
-#' **Calibration of `"marginal"`.** In simulation (60 donors; weak and
-#' moderate effects; stable background and a 1.5-fold rise between visits;
-#' between-donor background SD 0.5 and 1.0 on the logit scale; 10, 25 or 50% of
-#' donors missing one control; 20 held-out seeds after 10 dev seeds;
-#' reproducibility repository, `runs/2026-11-04_mimosa2-marginal-heldout/`),
-#' the false-positive rate of marginal donors at q < 0.01 stayed within 0.05 of
-#' that of paired donors in all 24 cells (largest excess +0.016). The cost is
-#' power: their TPR was 0.06 to 0.32 lower than with the control present, and
-#' their AUC 0.015 to 0.029 lower. With a background that rises between visits,
-#' paired donors also reached a false-positive rate of 0.05 to 0.12 at q < 0.01,
-#' so treat calls under a suspected background shift with care.
-#'
-#' **Fit status.** The model has 8 level parameters and 11 components, so it
-#' needs many donors per fit (dozens at least). `groups$status` is `"fitted"`,
-#' `"not converged"` (EM hit `maxit`; the estimates are still returned),
-#' `"failed: <message>"` (an error was caught), or `"no estimate"` when the
-#' responder probabilities are not finite.
+#' **Fit status.** Because the 11-component model has 8 level parameters, it
+#' works best with at least ~20–30 donors per group. In `positive = "all"` mode,
+#' `$groups` reports `n_subsets_total`, `n_subsets_fitted`,
+#' `n_subsets_converged`, `n_subsets_skipped`, and `status` (`"fitted"`,
+#' `"partial convergence (...)"`, `"not converged"`, or `"no estimate"`).
 #'
 #' @param x A `cj_data` (or a `cj_fit`, whose data is used).
 #' @param baseline_visit Baseline visit level (default: first level of `samples$visit`).
@@ -290,18 +265,19 @@ cj_call_mimosa2 <- function(x, baseline_visit = NULL, positive = "all", fdr = 0.
   tol <- if (is.null(dots$tol)) 1e-5 else dots$tol
   maxit <- if (is.null(dots$maxit)) 100L else dots$maxit
   min_pos_cells <- if (is.null(dots$min_pos_cells)) 5L else dots$min_pos_cells
-  missing_control <- match.arg(missing_control)
   if (inherits(x, "cj_fit")) x <- x$data
   if (!inherits(x, "cj_data")) stop("x must be a cj_data or cj_fit", call. = FALSE)
-  if (!(length(positive) == 1L && positive %in% c("any", "all", x$markers)))
-    stop("positive must be \"any\", \"all\", or one of the markers: ", paste(x$markers, collapse = ", "), call. = FALSE)
+  missing_control <- match.arg(missing_control)
+  marginal <- missing_control == "marginal"
+  if (!(length(positive) == 1L && positive %in% c("all", "any", x$markers)))
+    stop("positive must be \"all\", \"any\", or one of the markers: ",
+         paste(x$markers, collapse = ", "), call. = FALSE)
   visits <- levels(x$samples$visit)
+  if (length(visits) < 2L) stop("cj_call_mimosa2() needs at least two visits (baseline and follow-up)", call. = FALSE)
   if (is.null(baseline_visit)) baseline_visit <- visits[1]
   if (!(length(baseline_visit) == 1L && baseline_visit %in% visits))
     stop("baseline_visit must be one of the visit levels: ", paste(visits, collapse = ", "), call. = FALSE)
   followups <- setdiff(visits, baseline_visit)
-  if (!length(followups)) stop("MIMOSA2 needs a follow-up visit besides the baseline", call. = FALSE)
-  marginal <- missing_control == "marginal"
   if (marginal)
     message("missing_control = \"marginal\": donors with one missing control lose power ",
             "(TPR 0.06 to 0.32 lower in simulation); their false-positive rate matched paired donors")
@@ -314,7 +290,6 @@ cj_call_mimosa2 <- function(x, baseline_visit = NULL, positive = "all", fdr = 0.
   w_pfs <- poly_pfs_weights(d_pos, J)
   pat_names <- colnames(x$counts)[pos_idx]
 
-  # Positive cells of every sample (single-subset modes): all positive or one marker.
   if (!multi_subset) {
     cols <- if (positive == "any") deg > 0 else x$bits[, positive] == 1L
     pos <- rowSums(x$counts[, cols, drop = FALSE])
@@ -348,7 +323,13 @@ cj_call_mimosa2 <- function(x, baseline_visit = NULL, positive = "all", fdr = 0.
       grp <- data.frame(group = gid, stimulation = cf$stimulation[1], parent_population = cf$parent_population[1],
                         visit = v, baseline_visit = baseline_visit, n_donors = sum(keep))
       if (sum(keep) < 2L) {
-        groups[[gid]] <- cbind(grp, status = "failed: fewer than 2 donors with the samples needed")
+        if (multi_subset) {
+          groups[[gid]] <- cbind(grp, n_subsets_total = length(pos_idx), n_subsets_fitted = 0L,
+                                 n_subsets_converged = 0L, n_subsets_skipped = 0L,
+                                 status = "failed: fewer than 2 donors with the samples needed")
+        } else {
+          groups[[gid]] <- cbind(grp, status = "failed: fewer than 2 donors with the samples needed")
+        }
         next
       }
       cf <- cf[keep, ]; cb <- cb[keep, ]
@@ -356,7 +337,6 @@ cj_call_mimosa2 <- function(x, baseline_visit = NULL, positive = "all", fdr = 0.
       control_source <- ifelse(m1, "marginal: u1 missing", ifelse(m0, "marginal: u0 missing", "paired"))
       ids <- list(s1 = cf$stim_sample_id, u1 = cf$control_sample_id,
                   s0 = cb$stim_sample_id, u0 = cb$control_sample_id)
-      # A missing sample has count 0 and total 0, so its term drops out of the likelihood.
       Ntot <- vapply(ids, function(i) as.numeric(x$samples$N[match(i, x$samples$sample_id)]),
                      numeric(nrow(cf)))
       Ntot <- matrix(Ntot, nrow = nrow(cf), dimnames = list(cf$donor_id, names(ids)))
@@ -364,37 +344,71 @@ cj_call_mimosa2 <- function(x, baseline_visit = NULL, positive = "all", fdr = 0.
 
       if (multi_subset) {
         K_pos <- length(pos_idx)
-        gamma_mat <- matrix(0, nrow = nrow(cf), ncol = K_pos, dimnames = list(cf$donor_id, pat_names))
-        q_sub_mat <- matrix(1, nrow = nrow(cf), ncol = K_pos, dimnames = dimnames(gamma_mat))
+        dn <- list(cf$donor_id, pat_names)
+        gamma_mat <- boost_mat <- denovo_mat <- cdrop_mat <- preex_mat <- waned_mat <-
+          matrix(0, nrow = nrow(cf), ncol = K_pos, dimnames = dn)
+        q_sub_mat <- matrix(1, nrow = nrow(cf), ncol = K_pos, dimnames = dn)
         sub_fits <- list()
+        n_skipped <- 0L
+        n_converged <- 0L
         for (j in seq_len(K_pos)) {
           k <- pos_idx[j]
           col_k <- x$counts[, k]
           n_k <- vapply(ids, function(i) unname(col_k[match(i, rownames(x$counts))]), numeric(nrow(cf)))
           n_k <- matrix(n_k, nrow = nrow(cf), dimnames = list(cf$donor_id, names(ids)))
           n_k[is.na(n_k)] <- 0
-          if (sum(n_k) < min_pos_cells) next
+          if (sum(n_k) < min_pos_cells) {
+            n_skipped <- n_skipped + 1L
+            next
+          }
           f_k <- tryCatch(mimosa2_fit(n_k, Ntot, tol = tol, maxit = maxit), error = function(e) NULL)
           if (!is.null(f_k) && all(is.finite(f_k$p_response))) {
             gamma_mat[, j] <- f_k$p_response
             q_sub_mat[, j] <- f_k$q
+            boost_mat[, j] <- unname(f_k$z[, "R1"] + f_k$z[, "R4"])
+            denovo_mat[, j] <- unname(f_k$z[, "R2"])
+            cdrop_mat[, j] <- unname(f_k$z[, "R3"])
+            preex_mat[, j] <- unname(f_k$z[, "NSR4"])
+            waned_mat[, j] <- unname(f_k$z[, "NR2"])
+            if (isTRUE(f_k$converged)) n_converged <- n_converged + 1L
             sub_fits[[pat_names[j]]] <- f_k
           }
         }
+        n_fitted <- length(sub_fits)
+        st <- if (n_fitted == 0L) {
+          "no estimate"
+        } else if (n_converged == n_fitted) {
+          "fitted"
+        } else if (n_converged == 0L) {
+          "not converged"
+        } else {
+          sprintf("partial convergence (%d/%d subsets converged)", n_converged, n_fitted)
+        }
         q_glob_mat <- matrix(mimosa2_qvalue(as.vector(gamma_mat)), nrow = nrow(cf), ncol = K_pos,
-                             dimnames = dimnames(gamma_mat))
+                             dimnames = dn)
         m2_fs <- unname(rowSums(gamma_mat) / (2^J - 1))
         m2_pfs <- as.numeric(gamma_mat %*% w_pfs)
-        p_max <- unname(apply(gamma_mat, 1L, max))
+        top_idx <- apply(gamma_mat, 1L, which.max)
+        sel <- cbind(seq_len(nrow(cf)), top_idx)
+        p_max <- unname(gamma_mat[sel])
         q_min <- unname(apply(q_glob_mat, 1L, min))
-        groups[[gid]] <- cbind(grp, status = if (length(sub_fits)) "fitted" else "no estimate")
+        groups[[gid]] <- cbind(grp, n_subsets_total = K_pos, n_subsets_fitted = n_fitted,
+                               n_subsets_converged = n_converged, n_subsets_skipped = n_skipped,
+                               status = st)
         fits[[gid]] <- sub_fits
         tidy[[gid]] <- data.frame(
           donor_id = cf$donor_id, stimulation = cf$stimulation, parent_population = cf$parent_population,
           visit = v, baseline_visit = baseline_visit, positive = positive,
           delta = NA_real_, mimosa2_FS = m2_fs, mimosa2_PFS = m2_pfs,
           mimosa2_p_response = p_max, mimosa2_fdr = q_min,
-          mimosa2_response = q_min < fdr, control_source = control_source, row.names = NULL)
+          mimosa2_response = q_min < fdr,
+          mimosa2_p_boosted = unname(boost_mat[sel]),
+          mimosa2_p_denovo = unname(denovo_mat[sel]),
+          mimosa2_p_control_drop = unname(cdrop_mat[sel]),
+          mimosa2_p_preexisting = unname(apply(preex_mat, 1L, max)),
+          mimosa2_p_waned = unname(apply(waned_mat, 1L, max)),
+          mimosa2_top_subset = ifelse(p_max > 0, pat_names[top_idx], NA_character_),
+          control_source = control_source, row.names = NULL, stringsAsFactors = FALSE)
         subsets_list[[gid]] <- data.frame(
           donor_id = rep(cf$donor_id, times = K_pos),
           stimulation = rep(cf$stimulation, times = K_pos),
@@ -404,7 +418,11 @@ cj_call_mimosa2 <- function(x, baseline_visit = NULL, positive = "all", fdr = 0.
           pattern = rep(pat_names, each = nrow(cf)),
           degree = rep(as.integer(d_pos), each = nrow(cf)),
           gamma = as.vector(gamma_mat), q_subset = as.vector(q_sub_mat),
-          q_global = as.vector(q_glob_mat), row.names = NULL, stringsAsFactors = FALSE)
+          q_global = as.vector(q_glob_mat),
+          p_boosted = as.vector(boost_mat), p_denovo = as.vector(denovo_mat),
+          p_control_drop = as.vector(cdrop_mat), p_preexisting = as.vector(preex_mat),
+          p_waned = as.vector(waned_mat),
+          row.names = NULL, stringsAsFactors = FALSE)
         next
       }
 
@@ -430,7 +448,12 @@ cj_call_mimosa2 <- function(x, baseline_visit = NULL, positive = "all", fdr = 0.
         delta = mimosa2_delta(n, Ntot),
         mimosa2_p_response = if (ok) unname(p_resp) else NA_real_,
         mimosa2_fdr = unname(q), mimosa2_response = unname(q) < fdr,
-        control_source = control_source, row.names = NULL)
+        mimosa2_p_boosted = if (ok) unname(fit$z[, "R1"] + fit$z[, "R4"]) else NA_real_,
+        mimosa2_p_denovo = if (ok) unname(fit$z[, "R2"]) else NA_real_,
+        mimosa2_p_control_drop = if (ok) unname(fit$z[, "R3"]) else NA_real_,
+        mimosa2_p_preexisting = if (ok) unname(fit$z[, "NSR4"]) else NA_real_,
+        mimosa2_p_waned = if (ok) unname(fit$z[, "NR2"]) else NA_real_,
+        control_source = control_source, row.names = NULL, stringsAsFactors = FALSE)
     }
   }
   bind <- function(l, empty) if (length(l)) do.call(rbind, unname(l)) else empty

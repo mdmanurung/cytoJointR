@@ -46,7 +46,7 @@ test_that("C0-EB ranks weak responses better than C0 on a seeded rare-response s
 })
 
 test_that("C0-EB handles several stimulations, visits and a missing control", {
-  d0 <- cytoJointR:::cj_example_draws(n_donors = 6, n_draws = 5, markers = c("IFNG", "TNF", "IL2"), visits = c("v1", "v2"),
+  d0 <- cj_example_draws(n_donors = 6, n_draws = 5, markers = c("IFNG", "TNF", "IL2"), visits = c("v1", "v2"),
                          stimulations = c("CMV", "SEB"), missing_control = "D6_v1_CD4_SEB")
   x <- example_data(d0)
   d <- cytoJointR:::cj_fit_dirichlet_eb(x, n_draws = 200, seed = 1)

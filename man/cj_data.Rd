@@ -8,8 +8,8 @@ cj_data(x, samples = NULL, markers = NULL, control = "control", ...)
 }
 \arguments{
 \item{x}{Input data: a count data frame (with \code{count} column), an event-level
-cell data frame, a \code{GatingSet}, a \code{polyICSFlow} table (with \code{MarkerComb}
-column), or an existing \code{cj_data} (when subsetting via \verb{population =}).}
+cell data frame, a \code{polyICSFlow} table (with \code{MarkerComb} column), or an
+existing \code{cj_data} (when subsetting via \verb{population =}).}
 
 \item{samples}{Sample metadata data frame (\code{sample_id}, \code{donor_id}, \code{visit},
 \code{parent_population}, \code{condition}, optional \code{N}). Omitted when subsetting a
@@ -22,18 +22,16 @@ when supplied via \code{gate}.}
 (default \code{"control"}).}
 
 \item{...}{Additional input-specific arguments: for cells, \code{gate}, \code{transform},
-\code{thresholds}, \code{method}, \code{by}, \code{keep_events}; for a \code{GatingSet}, \code{node} (or
-\code{events = TRUE} to return an event table); for subsetting a \code{cj_data},
+\code{thresholds}, \code{method}, \code{by}, \code{keep_events}; for subsetting a \code{cj_data},
 \code{population}.}
 }
 \value{
-A \code{cj_data} object (or an event data frame for \code{GatingSet} with
-\code{events = TRUE}).
+A \code{cj_data} object.
 }
 \description{
 Single entry point for constructing a validated \code{cj_data} object from raw
-pattern counts, event-level cell fluorescence, a \code{flowWorkspace::GatingSet},
-a \code{polyICSFlow} table, or subsetting an existing \code{cj_data} to one
+pattern counts, event-level cell fluorescence, a \code{polyICSFlow} table (with
+\code{MarkerComb} column), or subsetting an existing \code{cj_data} to one
 \code{population}.
 }
 \examples{

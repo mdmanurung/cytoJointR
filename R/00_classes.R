@@ -1,15 +1,8 @@
-# Core S3 classes shared by the data, model and score layers.
-# Contract (docs/SCOPE.md): every layer passes these objects; nobody invents a
-# second class for the same thing. Vocabulary follows GLOSSARY.md.
-#
-# cj_data   counts [sample x pattern] integer matrix, all 2^J patterns
-#           samples   one row per sample, row order == rownames(counts)
-#           contrasts one row per stimulated sample; control_sample_id NA when
-#                     the visit has no control sample (net scores unavailable)
-#           bits      K x J integer matrix from cj_bits(), first marker low bit
-# cj_draws  p [draw x sample x pattern] fitted pattern probabilities, plus the
-#           same samples / contrasts / bits, plus engine metadata
-# cj_fit    data + draws + engine object + design + priors + diagnostics
+# Core S3 classes shared by the data, model, and score layers:
+#   cj_data   counts [sample x pattern] integer matrix (all 2^J patterns),
+#             samples, contrasts, bits, markers, provenance
+#   cj_draws  p [draw x sample x pattern] fitted pattern probabilities + metadata
+#   cj_fit    data + draws + engine_fit + design + priors + diagnostics
 
 CONTROL_CONDITION <- "control"
 
@@ -19,15 +12,24 @@ CONTRAST_COLUMNS <- c("contrast_id", "donor_id", "visit", "parent_population",
                       "stimulation", "stim_sample_id", "control_sample_id")
 DRAW_KINDS <- c("in_sample_donor_conditional", "new_donor", "reference")
 
-# Full state label per pattern, e.g. "IFNG+ TNF- IL2-"; shared by data and score layers.
+# Complete 2^J binary pattern matrix; first marker is the low bit.
+cj_bits <- function(markers) {
+  stopifnot(is.character(markers), length(markers) >= 1L,
+            length(markers) <= 8L, !anyDuplicated(markers))
+  out <- as.matrix(expand.grid(rep(list(0:1), length(markers))))
+  colnames(out) <- markers
+  storage.mode(out) <- "integer"
+  out
+}
+
+# Full state label per pattern, e.g. "IFNG+ TNF- IL2-".
 pattern_labels <- function(bits) {
   apply(bits, 1L, function(b)
     paste0(colnames(bits), ifelse(b == 1L, "+", "-"), collapse = " "))
 }
 
 # Pair each stimulated sample with its donor x visit x parent-population control.
-# contrast_id is donor_visit_population_stimulation, e.g. "D1_v1_CD4_CMV"; a
-# stimulated sample without a valid (N > 0) control gets control_sample_id NA.
+# A stimulated sample without a valid (N > 0) control gets control_sample_id NA.
 derive_contrasts <- function(samples) {
   cell_key <- function(i) paste(samples$donor_id[i], samples$visit[i], samples$parent_population[i], sep = "\r")
   ctrl_all <- which(samples$condition == CONTROL_CONDITION)
@@ -36,7 +38,6 @@ derive_contrasts <- function(samples) {
     stop("more than one control sample in donor x visit x parent population: ",
          paste(samples$sample_id[ctrl_all][cell_key(ctrl_all) %in% cell_key(ctrl_all)[duplicated(cell_key(ctrl_all))]],
                collapse = ", "), "; duplicate control wells are not pooled automatically", call. = FALSE)
-  # Zero-event controls (N == 0) cannot serve as valid controls; treat as missing (D2).
   ctrl <- ctrl_all[samples$N[ctrl_all] > 0]
   contrasts <- data.frame(
     contrast_id = paste(samples$donor_id[stim], samples$visit[stim], samples$parent_population[stim],
@@ -107,7 +108,7 @@ validate_cj_draws <- function(x, tol = 1e-8) {
 }
 
 new_cj_fit <- function(data, draws, engine_fit, design, priors, diagnostics,
-                       spec_version = "M1-0.1") {
+                       spec_version = "M1-1.0") {
   stopifnot(inherits(data, "cj_data"), inherits(draws, "cj_draws"))
   if (!identical(data$samples, draws$samples) ||
       !identical(data$contrasts, draws$contrasts) ||
@@ -120,7 +121,6 @@ new_cj_fit <- function(data, draws, engine_fit, design, priors, diagnostics,
             class = "cj_fit")
 }
 
-# Shared checks on the design tables; both cj_data and cj_draws carry them.
 validate_design_parts <- function(samples, contrasts, bits) {
   if (!is.matrix(bits) || !is.integer(bits) || is.null(colnames(bits)) ||
       nrow(bits) != 2L^ncol(bits) ||

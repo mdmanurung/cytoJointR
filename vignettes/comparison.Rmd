@@ -15,57 +15,46 @@ has_stan <- requireNamespace("cmdstanr", quietly = TRUE) &&
   !is.null(tryCatch(cmdstanr::cmdstan_version(error_on_NA = FALSE), error = function(e) NULL))
 ```
 
-cytoJointR does not replace COMPASS or polyICSFlow. For each of their
-features it either has its own counterpart or hands the work to the real
-package through an adapter. This page lists the mapping, then shows where
-the numbers differ and why.
+`cytoJointR` complements `COMPASS`, `MIMOSA`/`MIMOSA2`, and `polyICSFlow`: it
+provides fast pure-MIT empirical-Bayes callers, signed unclipped net effect
+sizes with credible intervals, multi-visit baseline adjustment, fluorescence
+intensity decompositions, and a native `COMPASS` adapter.
 
 ## Feature mapping
 
-| Tool | Feature | cytoJointR counterpart | Status |
-|---|---|---|---|
-| COMPASS | Functionality score (FS) | `cj_call_compass()` returns native `compass_FS`; fast pure-MIT EB: `cj_call_poly()` (`poly_FS`); signed scores: `cj_scores()` (`RMS`, `CPS`, `CCS`, ...) | adapter and own models |
-| COMPASS | Polyfunctionality score (PFS) | `cj_call_compass()` returns native `compass_PFS`; fast pure-MIT EB: `cj_call_poly()` (`poly_PFS`) and baseline-adjusted `cj_call_mimosa2(positive = "all")` (`mimosa2_PFS`); own: `poly_absolute`, `poly_marginal`, `breadth` | adapter and own models |
-| COMPASS | `Response()` | `cj_call_compass()` returns `compass_response_degree1` and `compass_response_degree2`; own: `p_positive` per pattern from `cj_scores(fit, by = "pattern")` | adapter and own model |
-| COMPASS | Mean-gamma heatmap | `plot(cc)` draws COMPASS's own; own: `plot(x, type = "heatmap")` | adapter and own plot |
-| COMPASS | Posterior differences | `COMPASS::PosteriorDiff()` works on `cj_call_compass()$fits`; own: `cj_scores()` and `cj_visit_change()` give signed draws-based differences | adapter (not wrapped) and own model |
-| COMPASS | Category filters | `cj_call_compass(x, category_filter = ...)` applies COMPASS's default and reports what it removed in `$filters` | adapter |
-| COMPASS | `GatingSet` input | `cj_data(gs, node = ...)`; **not verified**, see below | unverified |
-| COMPASS | Shiny app | none | deferred |
-| polyICSFlow | Marker positivity | `cj_data(cells, samples, markers, thresholds = ...)` | own |
-| polyICSFlow | `MarkerComb` table | `cj_data()` reads `extractCellCounts()` output automatically | adapter (tested on a hand-built table only) |
-| polyICSFlow | Background-subtracted percentages | `cj_describe()$patterns$net_percent` (signed) and `net_percent_display` (clipped) | own |
-| polyICSFlow | Heatmap | `plot(x, type = "heatmap")` | own |
-| polyICSFlow | Exactly-n and at-least-n bars | `plot(x, type = "exactly" / "at_least")` | own |
+| Tool | Feature | cytoJointR counterpart |
+|---|---|---|
+| COMPASS | Functionality score (FS) | `cj_call_compass()` (native `compass_FS`); pure-MIT `cj_call_poly()` (`poly_FS`); signed `cj_scores()` (`RMS`) |
+| COMPASS | Polyfunctionality score (PFS) | `cj_call_compass()` (native `compass_PFS`); pure-MIT `cj_call_poly()` (`poly_PFS`); baseline-adjusted `cj_call_mimosa2()` (`mimosa2_PFS`); signed `cj_scores()` (`poly_absolute`, `CPS`, `breadth`) |
+| COMPASS | `Response()` | `cj_call_compass()` (`compass_response_degree1`/`2`); `cj_scores(fit, by = "pattern")` (`p_positive`) |
+| COMPASS | Mean-gamma heatmap | `plot(cc)` (COMPASS's own); `plot(pt)` on pattern scores or `plot(x, type = "heatmap")` |
+| COMPASS | Posterior differences | `COMPASS::PosteriorDiff()` on `cj_call_compass()$fits`; `cj_scores()` and `cj_visit_change()` |
+| COMPASS | Category filters | `cj_call_compass(x, category_filter = ...)` reports removed patterns in `$filters` |
+| MIMOSA2 | Baseline-adjusted positivity | `cj_call_mimosa2()` across all $2^J - 1$ subsets (`positive = "all"`) or collapsed (`"any"` / single marker), with component state posteriors and `missing_control = "marginal"` |
+| polyICSFlow | `MarkerComb` count table | `cj_data()` ingests `extractCellCounts()` tables automatically |
+| polyICSFlow | Net percentages & plots | `cj_describe()` (`net_percent` signed, `net_percent_display` clipped), `plot(x, type = "exactly" / "at_least" / "heatmap")` |
 
-Two limits on that table.
+## Key methodological differences
 
-* Shiny is deferred. Nothing in the package serves an interactive app.
-* `GatingSet` ingestion in `cj_data()` is unverified. `flowWorkspace` segfaults on the
-  development host, even after rebuilding its dependency chain from source,
-  so that path has never run. Export counts or cell-level events and pass them
-  to `cj_data()` instead.
+- **No silent zero-clipping:** `cj_describe()$patterns$net_percent` and all
+  `cj_scores()` estimands are signed and never clipped at zero. Clipping exists
+  only in `net_percent_display` for visual comparison.
+- **COMPASS scores vs. sign probabilities:** COMPASS `FS`, `PFS`, and
+  `Response()` are bounded posterior summaries from its responder mixture
+  model, whereas `cj_scores()` reports signed magnitudes with credible
+  intervals and practical-equivalence probabilities (`p_positive`,
+  `p_negative`, `p_negligible`).
+- **Total current immunity vs. baseline-adjusted gain:** `cj_call_poly()` and
+  `cj_call_compass()` evaluate current immunity at a single visit, whereas
+  `cj_call_mimosa2()` evaluates *gain above baseline*. Use
+  `cj_report(x, type = "baseline")` and the MIMOSA2 component posteriors
+  (`mimosa2_p_preexisting`, `mimosa2_p_boosted`, `mimosa2_p_denovo`,
+  `mimosa2_p_waned`) to distinguish stable pre-existing responses from
+  intervention-induced boosts.
 
-## Where the numbers differ
-
-**Clipping.** polyICSFlow clips background-subtracted percentages at 0.
-cytoJointR keeps the signed value in `net_percent`. The clipped value is a
-separate column, `net_percent_display`, for plots only, and `display_only`
-marks the rows where clipping changed the number. No score or probability
-uses it.
-
-**COMPASS scores are not sign probabilities.** COMPASS FS, PFS and
-`Response()` come from its responder mixture model. They are bounded
-quantities with COMPASS's definitions. They are not cytoJointR's
-`p_positive`, `p_negative` and `p_negligible`, and the two should not be
-compared as if they were. The adapter never relabels one as the other. See
-`docs/adr/0001-compass-parity-via-adapter.md` in the package source.
-
-## Clipping in practice
+## Signed vs. clipped percentages
 
 ```{r data}
-# The default simulated effect is so strong that every donor responds in every
-# pattern, which COMPASS's heatmap cannot draw. Weaken the stimulation effect.
 args <- list(n_donors = 10, markers = c("IFNG", "TNF", "IL2"), stimulations = "CMV",
              visits = "v1", N = 1500, seed = 3)
 gamma <- do.call(cj_simulate, args)$truth$gamma
@@ -76,34 +65,22 @@ neg <- p[p$display_only, c("contrast_id", "pattern", "net_percent", "net_percent
 head(neg)
 ```
 
-These rows are the all-negative pattern, which loses cells to the positive
-patterns. The signed value is negative and the display column shows 0.
-Averaging the display column would bias the mean upward; the signed column
-does not.
-
 ## COMPASS through the adapter
 
-`cj_call_compass()` runs one `COMPASS::SimpleCOMPASS()` per stimulation, visit and
-parent population. The chunk runs only when COMPASS is installed
-(`r if (has_compass) "it is" else "it is not"` here).
+`cj_call_compass()` runs one `COMPASS::SimpleCOMPASS()` per stimulation, visit,
+and parent population (`r if (has_compass) "COMPASS is installed" else "COMPASS is not installed"`):
 
 ```{r compass, eval = has_compass, message = FALSE}
-# COMPASS warns that it cannot infer the marker count after its category filter.
 cc <- suppressWarnings(cj_call_compass(x, iterations = 300, replications = 2, seed = 1))
 head(cc$scores)
 cc$filters[, c("group", "n_patterns", "n_removed", "removed")]
 ```
 
-The filter line shows what COMPASS's default category filter removed. The
-native `COMPASSResult` objects are in `cc$fits`, so any COMPASS function
-works on them.
-
 ```{r compass-plot, eval = has_compass, fig.height = 5}
 plot(cc)
 ```
 
-Side by side with the signed score of the same contrast, when CmdStan is
-also available:
+Side by side with `cj_scores()` when CmdStan is also available:
 
 ```{r compare, eval = has_compass && has_stan, message = FALSE}
 fit <- cj_fit(x, method = "stan", centered = TRUE, chains = 4, iter_warmup = 500, iter_sampling = 500,
@@ -115,9 +92,6 @@ rms <- sc[sc$score == "RMS", c("contrast_id", "estimate", "p_positive")]
 m <- merge(cc$scores[c("contrast_id", "compass_FS", "compass_PFS")], rms)
 head(m)
 ```
-
-`compass_FS` and `estimate` (the RMS net score) move together across donors here, but they are different quantities on different
-scales, and `compass_FS` has no sign.
 
 ```{r no-compass, eval = !has_compass, echo = FALSE, results = "asis"}
 cat("*COMPASS is not installed, so the adapter chunks were not run.*")

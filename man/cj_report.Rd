@@ -11,16 +11,34 @@ cj_report(x, type = c("compass", "baseline"), ...)
 
 \item{type}{\code{"compass"} (default) or \code{"baseline"}.}
 
-\item{...}{Arguments forwarded to the underlying report builder (e.g.
-\code{compass}, \code{mimosa2}, \code{magnitude_model}, \code{response_threshold}, \code{n_boot},
-\code{seed}).}
+\item{...}{Arguments forwarded to the underlying report builder: for
+\code{type = "compass"}, \code{magnitude_model} (\code{"c0eb"}, \code{"c0"}, \code{"m1dm"}),
+\code{compass}, \code{compass_args}, \code{response_threshold}, \code{magnitude_floor},
+\code{n_boot}, \code{seed}; for \code{type = "baseline"}, \code{caller} (\code{"poly"} or
+\code{"compass"}), \code{poly}, \code{compass}, \code{mimosa2}, \code{poly_args}, \code{compass_args},
+\code{mimosa2_args}, \code{response_threshold}.}
 }
 \value{
 A report data frame (\code{cj_compass_report} for \code{type = "compass"},
 plottable via \code{plot()}).
 }
 \description{
-Unified report builder: \code{type = "compass"} pairs COMPASS calls with signed
-magnitude intervals (\code{cj_compass_report}), and \code{type = "baseline"} pairs
-baseline and follow-up COMPASS calls with baseline-adjusted \code{cj_call_mimosa2()}.
+Unified report builder:
+\itemize{
+\item \code{type = "compass"} (default): pairs \code{\link[=cj_call_compass]{cj_call_compass()}} calls with signed
+magnitude intervals (\code{RMS}, \code{CPS}, per-marker magnitudes, and \code{NICR} from
+cells) and flags concordant vs. discordant contrasts.
+\item \code{type = "baseline"}: joins baseline and follow-up calls (fast pure-MIT
+\code{\link[=cj_call_poly]{cj_call_poly()}} by default, or \code{\link[=cj_call_compass]{cj_call_compass()}} when \code{caller = "compass"}
+or \code{compass} / \code{compass_args} is supplied) beside baseline-adjusted
+\code{\link[=cj_call_mimosa2]{cj_call_mimosa2()}} scores (\code{mimosa2_FS}, \code{mimosa2_PFS}, component state
+posteriors) and classifies each donor (\code{both}, \code{pre_existing},
+\code{poly_only}/\code{compass_only}, \code{mimosa2_only}, \code{neither}, \code{not_assessed}).
+}
+}
+\examples{
+sim <- cj_simulate(n_donors = 12, markers = c("IFNG", "TNF"),
+                   visits = c("pre", "post"), stimulations = "CMV", seed = 1)
+br <- cj_report(sim$data, type = "baseline")
+head(br[c("donor_id", "poly_PFS_baseline", "poly_PFS_followup", "mimosa2_PFS", "agreement")])
 }

@@ -10,6 +10,10 @@ test_that("cj_call_mimosa2 passes each donor's four samples to the model by name
                unname(ifng[c("D07_post_CMV", "D07_post_control", "D07_pre_CMV", "D07_pre_control")]))
   expect_equal(c(s$Ns1, s$Nu1, s$Ns0, s$Nu0), rep(20000, 4))
   expect_equal(s$delta, (s$ns1 - s$nu1 - s$ns0 + s$nu0) / 20000)
+  expect_true(all(c("mimosa2_p_boosted", "mimosa2_p_denovo", "mimosa2_p_control_drop",
+                    "mimosa2_p_preexisting", "mimosa2_p_waned") %in% names(s)))
+  expect_equal(s$mimosa2_p_boosted + s$mimosa2_p_denovo + s$mimosa2_p_control_drop,
+               s$mimosa2_p_response, tolerance = 1e-12)
 })
 
 test_that("cj_call_mimosa2 separates simulated responders from non-responders", {

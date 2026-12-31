@@ -17,7 +17,7 @@ cj_scores(
 \code{\link[=cj_data]{cj_data()}} on cells when \code{by = "intensity"}.}
 
 \item{epsilon}{Optional practical-equivalence threshold(s). Defaults to
-\code{REPORT_EPSILON} when \code{NULL}.}
+\verb{RMS = 1e-4, CPS = 0.01, breadth = 0.01, marker_magnitude = 1e-4} when \code{NULL}.}
 
 \item{by}{What to compute: \code{"global"} (default: \code{RMS}, \code{CPS}, \code{poly_absolute},
 \code{poly_marginal}, \code{breadth}, \code{CCS}), \code{"marker"} (marginal per-marker
@@ -30,12 +30,31 @@ magnitudes), \code{"pattern"} (exact-pattern contributions), \code{"intensity"}
 \code{seed}, \code{reference}, \code{fis_min_n}).}
 }
 \value{
-A tidy data frame (\code{cj_scores} for \code{by = "global"}, plottable via
-\code{plot()}).
+A tidy data frame (\code{cj_scores} for \code{by = "global"} and \code{"pattern"},
+plottable via \code{plot()}).
 }
 \description{
 Unified scoring interface for a fitted model (\code{cj_fit} / \code{cj_draws}) or a
 fluorescence-carrying \code{cj_data} (\code{by = "intensity"}).
+}
+\details{
+For aligned stimulated (\eqn{p_S}) and control (\eqn{p_U}) posterior pattern
+probabilities with positive mass \eqn{q_c = \sum_{d_k \ge 1} p_{ck}} and
+IPF counterfactual \eqn{p_{\mathrm{cf}}} (matching \eqn{p_S} marginals under
+\eqn{p_U} dependence):
+\itemize{
+\item \code{RMS} = \eqn{q_S - q_U} (net response magnitude, fraction).
+\item \code{poly_absolute} = \eqn{\sum_{d_k \ge 2}(p_{Sk} - p_{Uk})} (fraction).
+\item \code{poly_marginal} = \eqn{\sum_{d_k \ge 2}(p_{\mathrm{cf},k} - p_{Uk})} (fraction).
+\item \code{CPS} = \eqn{\sum_{d_k \ge 2}(p_{Sk}/q_S - p_{Uk}/q_U)} (conditional fraction).
+\item \code{CCS} = \eqn{\sum_{d_k \ge 2}(p_{Sk} - p_{\mathrm{cf},k})} (\strong{experimental}, fraction).
+\item \code{breadth} = \eqn{\sum_{d_k \ge 1} d_k(p_{Sk}/q_S - p_{Uk}/q_U)} (functions per positive cell).
+\item \code{marker_magnitude} = \eqn{\sum_{b_{kj}=1}(p_{Sk} - p_{Uk})} (overlapping marginal fraction).
+}
+
+With \code{by = "intensity"}, computes descriptive fluorescence scores (\code{nicr},
+\code{poly_nicr}, \code{nicr_freq}, \code{nicr_int}, \code{nicr_unmatched}, \code{fis}, and
+experimental \code{iw_fs}/\code{iw_pfs}) with optional cell-level bootstrap (\code{n_boot}).
 }
 \examples{
 sim <- cj_simulate(n_donors = 6, seed = 1)

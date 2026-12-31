@@ -21,12 +21,12 @@ visits present in \code{x$contrasts}.}
 A \code{cj_call_poly} list with \code{scores}, \code{subsets}, \code{groups}, and \code{excluded}.
 }
 \description{
-Fits a fast two-component Beta-Binomial empirical-Bayes mixture
-(\code{mimosa_fit()}, pure MIT R, no MCMC) independently to each non-null Boolean
-marker pattern within every \verb{stimulation x parent_population x visit} group,
-then aggregates per-subset posterior response probabilities into
-COMPASS-scale functionality (\code{poly_FS}) and polyfunctionality (\code{poly_PFS})
-scores alongside a mirrored-negative empirical-null call (\code{mirror_response}).
+Fits a fast two-component Beta-Binomial empirical-Bayes mixture (pure MIT R,
+no MCMC) independently to each non-null Boolean marker pattern within every
+\verb{stimulation x parent_population x visit} group, then aggregates per-subset
+posterior response probabilities into COMPASS-scale functionality (\code{poly_FS})
+and polyfunctionality (\code{poly_PFS}) scores alongside a mirrored-negative
+empirical-null call (\code{mirror_response}).
 }
 \details{
 For each non-null pattern \eqn{k} with degree \eqn{d_k \ge 1} and at least
@@ -47,6 +47,11 @@ threshold \eqn{\tau} by mirroring the negative tail
 (\eqn{(1 + \#\{S_i \le -\tau\}) / \max(1, \#\{S_i \ge \tau\}) \le}
 \code{mirror_fdr}).
 }
+
+\code{cj_call_poly()} evaluates \strong{total current immunity} at each visit relative
+to that visit's unstimulated control. For baseline-adjusted gain over a
+pre-vaccination visit, see \code{\link[=cj_call_mimosa2]{cj_call_mimosa2()}} and
+\code{cj_report(x, type = "baseline")}.
 }
 \examples{
 sim <- cj_simulate(n_donors = 12, markers = c("IFNG", "TNF", "IL2"),

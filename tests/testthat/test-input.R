@@ -52,48 +52,31 @@ test_that("all samples at N = 0 is an error", {
   expect_error(build(m), "N = 0")
 })
 
-test_that("events, polyICSFlow and the pattern tabulator agree with counts", {
+test_that("cell compression preserves all events and moments, and agrees with counts and polyICSFlow", {
+  x_ev <- data.frame(sample_id = rep(c("u1", "s1"), each = 4),
+                     donor_id = "D1", condition = rep(c("unstim", "stim"), each = 4),
+                     IFNG = c(-2, 1, -3, 2, -1, -2, 3, 4), TNF = c(-2, -1, 2, 3, -1, 2, 3, -2))
+  out <- cytoJointR:::cj_compress(x_ev, c("IFNG", "TNF"), thresholds = c(IFNG = 0, TNF = 0))
+  expect_equal(sum(out$summary$n), 8L)
+  expect_equal(sum(out$summary$sx_IFNG), sum(x_ev$IFNG))
+  expect_equal(sum(out$summary$ss_TNF), sum(x_ev$TNF^2))
+  expect_equal(nrow(out$summary), 8L)
+
   cells <- data.frame(sample_id = rep(c("c", "s"), each = 4), A = c(0, 0, 2, 2, 2, 2, 0, 2),
                       B = c(0, 2, 0, 2, 2, 2, 0, 0))
   samples <- data.frame(sample_id = c("c", "s"), donor_id = "D1", visit = factor("v1"),
                         parent_population = "CD4", condition = c("control", "X"))
-  x <- cytoJointR:::cj_from_events(cells, c("A", "B"), samples, thresholds = c(A = 1, B = 1))
+  x <- cj_data(cells, samples, c("A", "B"), thresholds = c(A = 1, B = 1))
   expect_equal(unname(x$counts["c", ]), c(1L, 1L, 1L, 1L))
   expect_equal(unname(x$counts["s", ]), c(1L, 1L, 0L, 2L))
   p <- data.frame(MarkerComb = factor(c("A-B-", "A+B+")), n = c(3L, 1L))
-  y <- cytoJointR:::cj_from_polyicsflow(p, samples[1, ], c("A", "B"))
+  y <- cj_data(p, samples[1, ], c("A", "B"))
   expect_equal(unname(y$counts[1, ]), c(3L, 0L, 0L, 1L))
-  expect_error(cytoJointR:::cj_from_polyicsflow(transform(p, MarkerComb = "B+A+"), samples[1, ], c("A", "B")),
+  expect_error(cj_data(transform(p, MarkerComb = "B+A+"), samples[1, ], c("A", "B")),
                "MarkerComb")
-  # Parent events 2..5; marker A positive at events 2,3; B at 3,4.
-  expect_equal(cytoJointR:::tabulate_patterns(c(FALSE, TRUE, TRUE, TRUE, TRUE),
-                 list(c(FALSE, TRUE, TRUE, FALSE, FALSE), c(FALSE, FALSE, TRUE, TRUE, FALSE))),
-               c(1L, 1L, 1L, 1L))
 })
 
-test_that("cj_from_gatingset runs on a real GatingSet", {
-  # A subprocess probe: flowWorkspace can segfault on load and would kill this session.
-  ok <- suppressWarnings(system2(file.path(R.home("bin"), "Rscript"),
-          c("-e", shQuote("quit(status = !requireNamespace('flowWorkspace', quietly = TRUE))")),
-          stdout = FALSE, stderr = FALSE, timeout = 120)) == 0
-  skip_if_not(ok, "flowWorkspace does not load in this environment")
-  skip_if_not_installed("flowWorkspace")
-  skip_if_not_installed("flowCore")
-  set.seed(1)
-  fr <- function() flowCore::flowFrame(cbind(A = rnorm(200), B = rnorm(200)))
-  fs <- flowCore::flowSet(list(c = fr(), s = fr()))
-  gs <- flowWorkspace::GatingSet(fs)
-  g <- function(ch) flowCore::rectangleGate(setNames(list(c(0, Inf)), ch))
-  flowWorkspace::gs_pop_add(gs, g("A"), name = "Apos")
-  flowWorkspace::gs_pop_add(gs, g("B"), name = "Bpos")
-  flowWorkspace::recompute(gs)
-  samples <- data.frame(sample_id = c("c", "s"), donor_id = "D1", visit = factor("v1"),
-                        parent_population = "root", condition = c("control", "X"))
-  x <- cytoJointR:::cj_from_gatingset(gs, "root", c(A = "Apos", B = "Bpos"), samples)
-  expect_equal(unname(rowSums(x$counts)), c(200, 200))
-})
-
-test_that("zero-event control is treated as missing (Blocker 1 / D2) and named in summary", {
+test_that("zero-event control is treated as missing and named in summary", {
   counts <- expand.grid(sample_id = c("D1_ctrl", "D1_cmv"), IFNG = 0:1, TNF = 0:1,
                         stringsAsFactors = FALSE)
   counts$count <- c(0L, 800L, 0L, 90L, 0L, 60L, 0L, 50L)
@@ -109,7 +92,7 @@ test_that("zero-event control is treated as missing (Blocker 1 / D2) and named i
   expect_output(print(x), "Zero-event samples \\(1, controls: 1\\): D1_ctrl")
 })
 
-test_that("missing all-negative row without N warns (D5), and control= remaps or warns (D6)", {
+test_that("missing all-negative row without N warns, and control= remaps or warns", {
   counts <- data.frame(sample_id = c("D1_u", "D1_s"), IFNG = c(1L, 1L), count = c(10L, 40L))
   samples <- data.frame(sample_id = c("D1_u", "D1_s"), donor_id = "D1",
                         visit = factor("v1"), parent_population = "CD4",
@@ -119,7 +102,6 @@ test_that("missing all-negative row without N warns (D5), and control= remaps or
     "missing all-negative pattern"
   )
   expect_identical(x$contrasts$control_sample_id, "D1_u")
-  # No sample matching control warns
   counts2 <- expand.grid(sample_id = c("D1_s1", "D1_s2"), IFNG = 0:1, stringsAsFactors = FALSE)
   counts2$count <- c(900L, 800L, 10L, 50L)
   samples2 <- data.frame(sample_id = c("D1_s1", "D1_s2"), donor_id = "D1",

@@ -9,11 +9,15 @@
 \arguments{
 \item{x}{A \code{cj_scores} table from \code{\link[=cj_scores]{cj_scores()}}.}
 
-\item{...}{Passed to \code{cj_plot_forest()} (e.g. \code{score = c("RMS", "CPS")}).}
+\item{...}{Passed to the underlying plot helper (e.g. \code{score = c("RMS", "CPS")}
+for global scores, or \code{value = c("p_positive", "estimate")} and \code{score = "RMS"}
+for pattern scores).}
 }
 \value{
 A \code{ggplot} object.
 }
 \description{
-Plot a \code{cj_scores} object
+Draws a signed forest plot for global/marker scores (\code{cj_scores(fit)}), or a
+donor-by-pattern response heatmap when \code{x} holds pattern contributions
+(\code{cj_scores(fit, by = "pattern")}).
 }

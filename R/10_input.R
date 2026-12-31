@@ -1,46 +1,19 @@
-# Input layer: every constructor ends in cj_from_counts(), which owns validation.
-# Vocabulary follows GLOSSARY.md; rules follow the bundle's 01_DATA_CONTRACT.md.
+# Input layer: FCS reader, cell-event compression, count validation, and subsetting.
+# Every constructor ends in cj_from_counts(), which owns validation.
 
-#' Build a `cj_data` object from exact pattern counts
-#'
-#' Validates a long table of raw integer pattern counts, fills absent patterns
-#' with 0 so all 2^J patterns exist, and pairs every stimulated sample with the
-#' control sample of the same donor, visit and parent population.
-#'
-#' @param counts Long data frame: `sample_id`, one logical or 0/1 column per
-#'   marker, and `count` (exact raw integers). Percentages, overlapping marginal
-#'   tables and background-subtracted counts are rejected.
-#' @param samples One row per sample: `sample_id`, `donor_id`, `visit` (a factor
-#'   with explicit levels), `parent_population`, `condition` (`"control"` or the
-#'   stimulation name) and optionally `N`, the parent count. When `N` is given
-#'   and a sample has no all-negative row, that count is `N` minus the other
-#'   patterns, and it must be a nonnegative integer.
-#' @param markers Character vector of functional marker names (1 to 8). The
-#'   first marker is the low bit of the pattern index.
-#' @param control Value in `samples$condition` that identifies unstimulated
-#'   control samples (default `"control"`). If another label is supplied, it is
-#'   remapped to `"control"` internally.
-#'
-#' @details
-#' A stimulated sample without a valid (`N > 0`) control sample gets
-#' `control_sample_id = NA`. More than one control sample in a donor x visit x
-#' parent population cell is an error (duplicate control wells are not pooled
-#' automatically). One control may serve several stimulations and is stored
-#' once. Samples with `N = 0` are kept and listed in `provenance$unobserved`
-#' (and named in `print()`), and a zero-event control is treated as missing; all
-#' samples at `N = 0` is an error. Samples whose all-negative count was absent
-#' and not reconstructed (no `N`) trigger a warning and are listed in
-#' `provenance$all_negative_assumed_zero`.
-#'
-#' @return A `cj_data` object.
-#' @keywords internal
+# Long count table from a 0-based pattern code vector per sample.
+counts_long <- function(sample_id, code, n, bits) {
+  data.frame(sample_id = sample_id, bits[code + 1L, , drop = FALSE], count = n,
+             check.names = FALSE, row.names = NULL)
+}
+
+# Build a validated cj_data object from exact integer pattern counts.
 cj_from_counts <- function(counts, samples, markers, control = CONTROL_CONDITION) {
   bits <- cj_bits(markers)
   stopifnot(is.data.frame(counts), is.data.frame(samples),
             is.character(control), length(control) == 1L, !is.na(control), nzchar(control))
   key_cols <- c("sample_id", "donor_id", "visit", "parent_population", "condition")
 
-  # Samples table ------------------------------------------------------------
   if (length(miss <- setdiff(key_cols, names(samples))))
     stop("samples lacks: ", paste(miss, collapse = ", "), call. = FALSE)
   if (anyNA(samples[key_cols])) stop("samples has NA in: ", paste(key_cols, collapse = ", "), call. = FALSE)
@@ -70,7 +43,6 @@ cj_from_counts <- function(counts, samples, markers, control = CONTROL_CONDITION
   S <- nrow(samples)
   K <- nrow(bits)
 
-  # Counts table -------------------------------------------------------------
   if (length(miss <- setdiff(c("sample_id", markers, "count"), names(counts))))
     stop("counts lacks: ", paste(miss, collapse = ", "), call. = FALSE)
   if (length(pct <- grep("^(percent|pct|freq|prop)", names(counts), ignore.case = TRUE, value = TRUE)))
@@ -96,13 +68,11 @@ cj_from_counts <- function(counts, samples, markers, control = CONTROL_CONDITION
   col <- drop(Z %*% 2^(seq_along(markers) - 1L)) + 1
   if (anyDuplicated(data.frame(si, col))) stop("duplicate pattern keys within a sample", call. = FALSE)
 
-  # Fill absent patterns with 0 ----------------------------------------------
   M <- matrix(0, S, K)
   seen <- matrix(FALSE, S, K)
   M[cbind(si, col)] <- cnt
   seen[cbind(si, col)] <- TRUE
 
-  # Parent count N: reconstruct the all-negative pattern or check the sum -----
   N <- if ("N" %in% names(samples)) as.numeric(samples$N) else rep(NA_real_, S)
   if (any(N < 0 | N != round(N), na.rm = TRUE)) stop("N must be nonnegative integers", call. = FALSE)
   rest <- rowSums(M[, -1L, drop = FALSE])
@@ -141,124 +111,7 @@ cj_from_counts <- function(counts, samples, markers, control = CONTROL_CONDITION
     all_negative_assumed_zero = samples$sample_id[!seen[, 1L] & !recon]))
 }
 
-#' Keep one parent population of a `cj_data` object
-#'
-#' The hierarchical Stan model fits one parent population at a time
-#' ([cj_design()] and `cj_fit(method = "stan")` stop on more than one).
-#' `cj_subset()` keeps the samples, counts and contrasts of one population and
-#' re-runs the `cj_data` validators.
-#'
-#' @param x A `cj_data` object.
-#' @param parent_population One population name found in `x$samples`.
-#' @return A `cj_data` object.
-#' @keywords internal
-cj_subset <- function(x, parent_population) {
-  stopifnot(inherits(x, "cj_data"), length(parent_population) == 1L)
-  keep <- as.character(x$samples$parent_population) == parent_population
-  if (!any(keep)) stop("no samples in parent population: ", parent_population, call. = FALSE)
-  samples <- x$samples[keep, , drop = FALSE]
-  rownames(samples) <- NULL
-  contrasts <- x$contrasts[as.character(x$contrasts$parent_population) == parent_population, ,
-                           drop = FALSE]
-  rownames(contrasts) <- NULL
-  carry_intensity(new_cj_data(x$counts[keep, , drop = FALSE], samples, contrasts, x$bits, x$provenance),
-                  x, keep)
-}
-
-# Long count table from a K-pattern code vector per sample; shared by the adapters.
-counts_long <- function(sample_id, code, n, bits) {
-  data.frame(sample_id = sample_id, bits[code + 1L, , drop = FALSE], count = n,
-             check.names = FALSE, row.names = NULL)
-}
-
-#' Build a `cj_data` object from a per-cell table
-#'
-#' Compresses cells to per-sample pattern counts with [cj_compress()], then
-#' calls [cj_from_counts()].
-#'
-#' @param cells One row per cell: `sample_id`, one fluorescence column per
-#'   marker and, unless `thresholds` is given, `<marker>_pos` binary calls.
-#'   Donor and condition come from `samples`; if `cells` also has `donor_id` or
-#'   `condition` they must agree.
-#' @param markers Marker names, as in [cj_from_counts()].
-#' @param samples Sample table, as in [cj_from_counts()].
-#' @param thresholds Optional named numeric vector (names equal `markers`);
-#'   positive means fluorescence above the threshold.
-#' @return A `cj_data` object.
-#' @keywords internal
-cj_from_events <- function(cells, markers, samples, thresholds = NULL) {
-  stopifnot(is.data.frame(cells), is.data.frame(samples), "sample_id" %in% names(cells))
-  if (length(unk <- setdiff(cells$sample_id, samples$sample_id)))
-    stop("cells has sample_id not in samples: ", paste(utils::head(unk, 5), collapse = ", "), call. = FALSE)
-  m <- match(cells$sample_id, samples$sample_id)
-  for (k in c("donor_id", "condition")) {
-    if (k %in% names(cells) && any(as.character(cells[[k]]) != as.character(samples[[k]][m])))
-      stop(k, " in cells disagrees with samples", call. = FALSE)
-    cells[[k]] <- samples[[k]][m]
-  }
-  cmp <- cj_compress(cells, markers, thresholds = thresholds, metadata = character())
-  s <- cmp$summary
-  cj_from_counts(counts_long(s$sample_id, s$pattern_id, s$n, cmp$bits), samples, markers)
-}
-
-#' Build a `cj_data` object from a flowWorkspace GatingSet
-#'
-#' Counts, per sample, the parent-population events that are positive in each
-#' marker's gate, and tabulates the exact patterns. Requires the flowWorkspace
-#' package.
-#'
-#' @param gs A `GatingSet`.
-#' @param node Path of the parent population node.
-#' @param markers Named character vector. Names are marker names, values are the
-#'   node paths of each marker's positive gate (the "boolean-gate route").
-#' @param samples Sample table, as in [cj_from_counts()]; `sample_id` must equal
-#'   the sample names in `gs`. `N` is set to the parent count when absent and
-#'   must equal it when given.
-#' @return A `cj_data` object.
-#' @keywords internal
-cj_from_gatingset <- function(gs, node, markers, samples) {
-  if (!requireNamespace("flowWorkspace", quietly = TRUE))
-    stop("cj_from_gatingset() needs the flowWorkspace package", call. = FALSE)
-  if (is.null(names(markers)) || anyNA(names(markers)))
-    stop("markers must be a named vector: names = markers, values = positive-gate nodes", call. = FALSE)
-  if (length(unk <- setdiff(samples$sample_id, flowWorkspace::sampleNames(gs))))
-    stop("samples not in the GatingSet: ", paste(unk, collapse = ", "), call. = FALSE)
-  if (length(extra <- setdiff(flowWorkspace::sampleNames(gs), samples$sample_id)))
-    message("GatingSet samples not in `samples` and ignored: ", paste(extra, collapse = ", "))
-  per_sample <- lapply(as.character(samples$sample_id), function(id) {
-    gh <- gs[[id]]
-    parent <- flowWorkspace::gh_pop_get_indices(gh, node)
-    pos <- lapply(markers, function(g) flowWorkspace::gh_pop_get_indices(gh, g))
-    tabulate_patterns(parent, pos)
-  })
-  K <- 2L^length(markers)
-  counts <- counts_long(rep(as.character(samples$sample_id), each = K), rep(seq_len(K) - 1L, nrow(samples)),
-                        unlist(per_sample), cj_bits(names(markers)))
-  cj_from_counts(counts, samples, names(markers))
-}
-
-# Pattern counts (length 2^J, pattern k at k + 1) among parent events; pos is a
-# list of logical vectors over all events, one per marker, first marker low bit.
-tabulate_patterns <- function(parent, pos) {
-  code <- Reduce(`+`, Map(function(p, j) 2^(j - 1L) * p[parent], pos, seq_along(pos)))
-  tabulate(code + 1L, nbins = 2L^length(pos))
-}
-
-#' Build a `cj_data` object from polyICSFlow cell counts
-#'
-#' Accepts the table returned by polyICSFlow `extractCellCounts()`: a factor or
-#' character `MarkerComb` (marker names each followed by `+` or `-`, joined with
-#' no separator, e.g. `"IFNg+TNF-"`) and the cell count `n`. Other columns
-#' (`MarkerCount`, `Functionality`) are ignored. The table covers one sample, so
-#' for several samples add a `sample_id` column (for example by row-binding the
-#' per-sample tables).
-#'
-#' @param x The polyICSFlow count table.
-#' @param samples Sample table, as in [cj_from_counts()]. One row if `x` has no
-#'   `sample_id` column.
-#' @param markers Marker names in the order used in `MarkerComb`.
-#' @return A `cj_data` object.
-#' @keywords internal
+# Build a cj_data from a polyICSFlow extractCellCounts() table (MarkerComb, n).
 cj_from_polyicsflow <- function(x, samples, markers) {
   stopifnot(is.data.frame(x), all(c("MarkerComb", "n") %in% names(x)))
   if (!"sample_id" %in% names(x)) {
@@ -272,4 +125,266 @@ cj_from_polyicsflow <- function(x, samples, markers) {
     stop("MarkerComb not matching markers (order matters): ",
          paste(utils::head(unique(as.character(x$MarkerComb)[is.na(code)]), 5), collapse = ", "), call. = FALSE)
   cj_from_counts(counts_long(as.character(x$sample_id), code, x$n, bits), samples, markers)
+}
+
+# Compress per-cell transformed fluorescence into per-sample x pattern counts and moments.
+cj_compress <- function(cells, markers, sample = "sample_id",
+                        donor = "donor_id", condition = "condition",
+                        positive = paste0(markers, "_pos"),
+                        thresholds = NULL,
+                        metadata = c("cell_subset", "stimulus", "visit", "batch", "group")) {
+  stopifnot(is.data.frame(cells), length(markers) >= 1L, length(markers) <= 8L,
+            all(c(sample, donor, condition, markers) %in% names(cells)))
+  metadata <- intersect(metadata, names(cells))
+  meta_cols <- unique(c(sample, donor, condition, metadata))
+  if (anyNA(cells[, meta_cols, drop = FALSE])) stop("Missing sample metadata")
+  X <- as.matrix(cells[, markers, drop = FALSE])
+  storage.mode(X) <- "double"
+  if (any(!is.finite(X))) stop("Fluorescence must be finite and transformed")
+  if (all(positive %in% names(cells))) {
+    Z <- as.matrix(cells[, positive, drop = FALSE])
+    if (anyNA(Z) || !all(Z %in% c(0, 1, FALSE, TRUE))) stop("Positivity calls must be binary")
+    Z <- matrix(as.integer(Z), ncol = length(markers))
+    if (!is.null(thresholds)) {
+      if (!identical(names(thresholds), markers))
+        stop("Threshold names/order must match markers")
+      implied <- sweep(X, 2L, thresholds, `>`)
+      if (!identical(unname(Z), unname(matrix(as.integer(implied), ncol = length(markers)))))
+        stop("Positivity columns contradict fluorescence thresholds")
+    }
+  } else {
+    if (is.null(thresholds) || !identical(names(thresholds), markers))
+      stop("Supply all positivity columns or named thresholds ordered as markers")
+    Z <- sweep(X, 2L, thresholds, `>`)
+    storage.mode(Z) <- "integer"
+  }
+  names(cells)[names(cells) == sample] <- ".cj_sample"
+  if (sample != ".cj_sample") sample <- ".cj_sample"
+  sample_levels <- unique(as.character(cells[[sample]]))
+  ids <- match(as.character(cells[[sample]]), sample_levels)
+  S <- length(sample_levels)
+  K <- as.integer(2^length(markers))
+  code <- as.integer(drop(Z %*% (2^(seq_along(markers) - 1L))))
+  bin <- (ids - 1L) * K + code + 1L
+  counts <- tabulate(bin, nbins = S * K)
+  sums <- squares <- matrix(0, S * K, length(markers), dimnames = list(NULL, markers))
+  for (j in seq_along(markers)) {
+    rs <- rowsum(X[, j], bin, reorder = TRUE)
+    rq <- rowsum(X[, j]^2, bin, reorder = TRUE)
+    sums[as.integer(rownames(rs)), j] <- rs[, 1]
+    squares[as.integer(rownames(rq)), j] <- rq[, 1]
+  }
+  idx_first <- match(sample_levels, as.character(cells[[sample]]))
+  M <- cells[idx_first, unique(c(sample, donor, condition, metadata)), drop = FALSE]
+  for (field in setdiff(names(M), sample)) {
+    u <- tapply(as.character(cells[[field]]), ids, function(x) length(unique(x)))
+    if (any(u != 1L)) stop("Inconsistent sample metadata: ", field)
+  }
+  bits <- cj_bits(markers)
+  compressed <- data.frame(
+    sample_id = rep(sample_levels, each = K),
+    pattern_id = rep(seq_len(K) - 1L, times = S),
+    n = counts,
+    sums, setNames(as.data.frame(squares), paste0("ss_", markers)),
+    check.names = FALSE
+  )
+  names(compressed)[4L:(3L + length(markers))] <- paste0("sx_", markers)
+  for (field in setdiff(names(M), sample))
+    compressed[[field]] <- rep(M[[field]], each = K)
+  stopifnot(sum(compressed$n) == nrow(cells),
+            all(colSums(matrix(compressed$n, nrow = K)) == tabulate(ids, nbins = S)))
+  structure(list(summary = compressed, bits = bits, markers = markers,
+                 sample_metadata = M, thresholds = thresholds,
+                 n_cells = nrow(cells)), class = "cj_compressed")
+}
+
+# Build a cj_data object from event-level cell fluorescence (single compression pass).
+cj_from_cells <- function(cells, markers = NULL, samples, gate = NULL, transform = NULL,
+                          control = "control", thresholds = NULL, keep_events = TRUE, ...) {
+  stopifnot(is.data.frame(cells), is.data.frame(samples), "sample_id" %in% names(cells))
+  if (is.null(gate)) {
+    if (is.null(markers)) stop("give markers or a gate", call. = FALSE)
+    if (!is.null(thresholds)) {
+      gate <- cj_gate(cells, markers, samples, method = "manual",
+                      transform = if (is.null(transform)) "none" else transform,
+                      control = control, thresholds = thresholds)
+    } else {
+      gate <- cj_gate(cells, markers, samples, transform = transform, control = control, ...)
+    }
+  } else {
+    stopifnot(inherits(gate, "cj_gate"))
+    if (!is.null(transform))
+      stop("the gate fixes the transform (", gate$transform$label, "); leave transform = NULL",
+           call. = FALSE)
+    if (!is.null(markers) && !identical(names(gate_markers(markers)), names(gate$markers)))
+      stop("markers differ from the gate's markers", call. = FALSE)
+    control <- gate$control
+  }
+  mk <- gate$markers
+  th <- gate$thresholds[names(mk)]
+  samples <- recode_control(samples, control)
+  X <- gate_matrix(cells, mk, gate$transform)
+  if (!is.null(gate$by)) {
+    sid <- as.character(cells$sample_id)
+    if (!all(sid %in% names(gate$batch_of_sample)))
+      stop("cells has sample_id the gate has no batch for", call. = FALSE)
+    b <- unname(gate$batch_of_sample[sid])
+    shift <- sweep(gate$batch_thresholds[ifelse(is.na(b), rownames(gate$batch_thresholds)[1L], b), names(mk), drop = FALSE], 2L, th)
+    shift[is.na(b), ] <- 0
+    X <- X - shift
+    dimnames(X) <- list(NULL, names(mk))
+  }
+  ev <- data.frame(sample_id = as.character(cells$sample_id), X, check.names = FALSE)
+  m <- match(ev$sample_id, samples$sample_id)
+  if (anyNA(m)) stop("cells has sample_id not in samples: ",
+                     paste(utils::head(unique(ev$sample_id[is.na(m)]), 5), collapse = ", "), call. = FALSE)
+  ev$donor_id <- as.character(samples$donor_id)[m]
+  ev$condition <- samples$condition[m]
+
+  cmp <- cj_compress(ev, names(mk), thresholds = th, metadata = character())
+  s <- cmp$summary
+  x <- cj_from_counts(counts_long(s$sample_id, s$pattern_id, s$n, cmp$bits), samples, names(mk))
+
+  # Shift sums to X - t: sum(X - t) = sx - n t; sum((X - t)^2) = ss - 2 t sx + n t^2.
+  K <- nrow(x$bits)
+  lv <- unique(s$sample_id)
+  stopifnot("compressed counts match the cj_data counts" =
+              identical(unname(x$counts[lv, ]), unname(t(matrix(as.integer(s$n), nrow = K)))))
+  dn <- list(x$samples$sample_id, colnames(x$counts), names(mk))
+  sx <- ss <- array(0, vapply(dn, length, 1L), dimnames = dn)
+  for (j in names(mk)) {
+    a <- matrix(s[[paste0("sx_", j)]], nrow = K)
+    q <- matrix(s[[paste0("ss_", j)]], nrow = K)
+    n <- matrix(s$n, nrow = K)
+    sx[lv, , j] <- t(a - n * th[[j]])
+    ss[lv, , j] <- t(q - 2 * th[[j]] * a + n * th[[j]]^2)
+  }
+  x$intensity <- list(thresholds = th, transform = gate$transform$label, sx = sx, ss = ss)
+  x$gate <- gate
+  if (keep_events) x$events <- list(sample = match(ev$sample_id, x$samples$sample_id), X = X)
+  x$provenance$source <- "cells"
+  x$provenance$gate <- list(method = gate$method, method_used = gate$method_used,
+                            transform = gate$transform$label, n_control = gate$n_control)
+  x
+}
+
+# Keep one parent population of a cj_data object, preserving intensity summaries.
+cj_subset <- function(x, parent_population) {
+  stopifnot(inherits(x, "cj_data"), length(parent_population) == 1L)
+  keep <- as.character(x$samples$parent_population) == parent_population
+  if (!any(keep)) stop("no samples in parent population: ", parent_population, call. = FALSE)
+  samples <- x$samples[keep, , drop = FALSE]
+  rownames(samples) <- NULL
+  contrasts <- x$contrasts[as.character(x$contrasts$parent_population) == parent_population, ,
+                           drop = FALSE]
+  rownames(contrasts) <- NULL
+  carry_intensity(new_cj_data(x$counts[keep, , drop = FALSE], samples, contrasts, x$bits, x$provenance),
+                  x, keep)
+}
+
+carry_intensity <- function(out, x, keep) {
+  if (is.null(x$intensity)) return(out)
+  out$intensity <- x$intensity
+  out$intensity$sx <- x$intensity$sx[keep, , , drop = FALSE]
+  out$intensity$ss <- x$intensity$ss[keep, , , drop = FALSE]
+  out$gate <- x$gate
+  if (!is.null(x$events)) {
+    new_row <- cumsum(keep)
+    ok <- keep[x$events$sample]
+    out$events <- list(sample = new_row[x$events$sample[ok]], X = x$events$X[ok, , drop = FALSE])
+  }
+  out
+}
+
+# Coerce a cj_data, cj_fit, or cell data frame into a cj_data object.
+as_cj_data <- function(x, markers = NULL, samples = NULL, gate = NULL, transform = NULL,
+                       control = "control", ...) {
+  if (inherits(x, "cj_fit")) return(x$data)
+  if (inherits(x, "cj_data")) return(x)
+  if (!is.data.frame(x)) stop("x must be a cj_data, cj_fit, or a cell data frame", call. = FALSE)
+  if (is.null(samples)) stop("a cell data frame needs samples", call. = FALSE)
+  cj_from_cells(x, markers, samples, gate = gate, transform = transform, control = control, ...)
+}
+
+# FCS channel matching helpers.
+fcs_channels <- function(fr, markers) {
+  par <- flowCore::parameters(fr)@data
+  out <- vapply(markers, function(m) {
+    hit <- unique(c(par$name[par$name %in% m], par$name[par$desc %in% m]))
+    if (length(hit) != 1L)
+      stop("marker '", m, "' matches ", length(hit), " channels; give a channel name or an exact description. ",
+           "Channels: ", paste0(par$name, ifelse(is.na(par$desc), "", paste0(" (", par$desc, ")")), collapse = ", "),
+           call. = FALSE)
+    hit
+  }, character(1))
+  names(out) <- if (is.null(names(markers))) markers else names(markers)
+  out
+}
+
+marker_map <- function(markers) {
+  if (!is.character(markers) || !length(markers) || anyNA(markers))
+    stop("markers must be a character vector of channel names or descriptions", call. = FALSE)
+  if (is.null(names(markers))) names(markers) <- markers
+  if (any(names(markers) == "") || anyDuplicated(names(markers)))
+    stop("marker names must be unique and non-empty", call. = FALSE)
+  markers
+}
+
+#' Read pre-gated FCS files into a cells table
+#'
+#' Reads one FCS file per sample with `flowCore::read.FCS()`, applies each
+#' file's spillover matrix (`compensate = TRUE`), and returns the selected
+#' markers in the event-level `cells` format expected by [cj_gate()] and
+#' [cj_data()].
+#'
+#' **The files must hold the parent population only** (for example live CD4 T
+#' cells exported from FlowJo), because [cj_data()] treats every event as a
+#' parent event. Values are compensated but not transformed; specify the
+#' transform in [cj_gate()] (e.g. `transform = "asinh", cofactor = "auto"`).
+#'
+#' @param files Paths of the FCS files, one per sample.
+#' @param markers Character vector of channel names (`$PnN`, e.g. `"B710-A"`) or
+#'   exact channel descriptions (`$PnS`, e.g. `"IFNG BV421"`). Names, when given,
+#'   become the output columns (e.g. `c(IFNG = "IFNG BV421")`).
+#' @param ... Optional overrides: `sample_id` (unique IDs, default file basenames
+#'   without `.fcs`) and `compensate` (logical, default `TRUE`).
+#' @return A data frame with `sample_id` and one numeric column per marker,
+#'   with attribute `compensation`.
+#' @export
+#' @examplesIf requireNamespace("flowCore", quietly = TRUE) && requireNamespace("flowWorkspaceData", quietly = TRUE)
+#' f <- system.file("extdata", c("CytoTrol_CytoTrol_1.fcs", "CytoTrol_CytoTrol_2.fcs"),
+#'                  package = "flowWorkspaceData")
+#' cells <- cj_read_fcs(f, c(CD38 = "CD38 APC", HLADR = "HLA-DR V500"))
+#' head(cells)
+cj_read_fcs <- function(files, markers, ...) {
+  dots <- list(...)
+  sample_id <- if (is.null(dots$sample_id)) NULL else dots$sample_id
+  compensate <- if (is.null(dots$compensate)) TRUE else dots$compensate
+  if (!requireNamespace("flowCore", quietly = TRUE))
+    stop("cj_read_fcs() needs the flowCore package", call. = FALSE)
+  markers <- marker_map(markers)
+  if (is.null(sample_id)) sample_id <- sub("\\.fcs$", "", basename(files), ignore.case = TRUE)
+  if (length(sample_id) != length(files) || anyDuplicated(sample_id))
+    stop("sample_id must give one unique id per file", call. = FALSE)
+  if (length(miss <- files[!file.exists(files)])) stop("files not found: ", paste(miss, collapse = ", "), call. = FALSE)
+  keyword <- rep(NA_character_, length(files))
+  per_file <- lapply(seq_along(files), function(i) {
+    fr <- flowCore::read.FCS(files[i], transformation = FALSE, truncate_max_range = FALSE)
+    if (compensate) {
+      spill <- Filter(Negate(is.null), flowCore::spillover(fr))
+      if (!length(spill))
+        stop(basename(files[i]), " has no spillover matrix; pass compensate = FALSE if it is already compensated",
+             call. = FALSE)
+      keyword[i] <<- names(spill)[1]
+      fr <- flowCore::compensate(fr, spill[[1]])
+    }
+    ch <- fcs_channels(fr, markers)
+    ev <- flowCore::exprs(fr)[, ch, drop = FALSE]
+    colnames(ev) <- names(ch)
+    data.frame(sample_id = sample_id[i], ev, check.names = FALSE)
+  })
+  out <- do.call(rbind, per_file)
+  rownames(out) <- NULL
+  attr(out, "compensation") <- data.frame(sample_id = sample_id, file = basename(files), keyword = keyword)
+  out
 }

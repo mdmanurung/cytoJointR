@@ -1,16 +1,7 @@
 ^.*\.Rproj$
 ^\.Rproj\.user$
 ^_pkgdown\.yml$
-^docs$
 ^GLOSSARY\.md$
-^IMPLEMENTATION_STATUS\.md$
 ^\.github$
 ^_site$
 ^\.git$
-^todo$
-^labbook$
-^HANDOFF\.md$
-^ANALYSIS_MANIFEST\.md$
-^analysis$
-^\.mycelium$
-^\.lucid-lab$

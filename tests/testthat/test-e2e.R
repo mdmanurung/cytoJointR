@@ -35,6 +35,7 @@ test_that("E2E 1: complete cell-level workflow using only the 12 public exports 
   expect_true(all(mk$overlapping))
   pt <- suppressMessages(cj_scores(fit, by = "pattern", score = "RMS"))
   expect_true("pattern" %in% names(pt))
+  expect_s3_class(plot(pt, value = "p_positive"), "ggplot")
   dr <- cj_scores(fit, by = "draws", ccs_gate = NULL)
   expect_true("draw_id" %in% names(dr))
 
@@ -91,10 +92,14 @@ test_that("E2E 2: multi-visit counts, N=0 control, cj_visit_change, cj_call_mimo
     compass_FS = 0.2, compass_PFS = 0.1, compass_response_degree1 = 0.2,
     compass_max_gamma = ifelse(ct$visit == "post", 0.9, 0.1), control_source = "paired"
   ))
+  br_poly <- cj_report(x, type = "baseline", mimosa2 = mm_all)
+  expect_identical(nrow(br_poly), 12L)
+  expect_true(all(c("poly_PFS_baseline", "poly_PFS_followup", "mimosa2_PFS",
+                    "mimosa2_p_preexisting", "agreement") %in% names(br_poly)))
   br <- cj_report(x, type = "baseline", compass = fake_cp, mimosa2 = mm_all)
   expect_identical(nrow(br), 12L)
   expect_true(all(c("compass_call_max_gamma_followup", "compass_call_response_followup",
-                    "mimosa2_response", "agreement") %in% names(br)))
+                    "mimosa2_PFS", "mimosa2_p_preexisting", "mimosa2_response", "agreement") %in% names(br)))
 })
 
 test_that("E2E 3: cj_data() dispatches on counts, cells with thresholds, and cj_data subsetting", {
